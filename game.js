@@ -835,7 +835,7 @@ function doAction(action) {
   ensureAudio();
   const result = applyAction(level, state, action);
   if (!result.ok) {
-    toast(result.denial);
+    toast(result.denial, 4200); // denials must stay readable — never silent
     sfx.denied(); shake(0.16); flash(true);
     updateHud();
     return result;
