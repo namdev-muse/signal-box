@@ -846,7 +846,7 @@ function updateHud() {
   document.querySelectorAll('#frame-levers .lever-group').forEach((group, i) => {
     const lever = level.levers[i];
     group.querySelector('.points-btn .lever-state').textContent =
-      level.routes[lever.node][state.points[i]];
+      `${level.routes[lever.node][state.points[i]]} · ${state.points[i] + 1} of ${level.routes[lever.node].length}`;
     const sigBtn = group.querySelector('.signal-btn');
     sigBtn.querySelector('.lever-state').textContent = state.signals[i] ? 'Clear ●' : 'Danger ●';
     sigBtn.classList.toggle('signal-clear', state.signals[i]);
@@ -928,11 +928,12 @@ function onWin() {
     (rank === 'S' ? 'The inspector himself could not have worked it cleaner.' :
      rank === 'A' ? 'A tidy piece of signalling.' : 'Berthed, if a little breathless.');
   $('complete-score').textContent = `${score} pts · best ${save.best[level.id].score} pts`;
-  $('btn-next').textContent = level.id < LEVELS.length ? 'Next yard' : 'Back to the roster';
+  $('btn-next').textContent = 'Next yard';
+  $('btn-next').classList.toggle('hidden', level.id >= LEVELS.length);
   sfx.win(); sfx.whistle();
   for (const tm of trainMeshes.values()) puff(chimneyWorld(tm), 12, 0.7);
   showScreen('complete');
-  $('btn-next').focus();
+  $(level.id < LEVELS.length ? 'btn-next' : 'btn-replay').focus();
 }
 function onLose() {
   $('gameover-title').textContent = state.loseReason === 'express'
