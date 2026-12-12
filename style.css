@@ -141,7 +141,7 @@ body.large-text { font-size: 118%; }
 .lever-group-name { font-size: 11px; color: #e9dcbc; font-variant: small-caps; letter-spacing: 0.08em; }
 .lever-pair { display: flex; gap: 8px; }
 .lever-btn {
-  font-family: inherit; cursor: pointer; width: 118px; padding: 6px 6px 7px;
+  font-family: inherit; cursor: pointer; width: 130px; padding: 6px 6px 7px;
   color: var(--ink); border-radius: 5px; border: 1px solid #8a6f42;
   background: linear-gradient(180deg, var(--cream), var(--paper-deep));
   box-shadow: 0 4px 0 #241811; transition: transform 0.1s, box-shadow 0.1s;
@@ -150,7 +150,7 @@ body.large-text { font-size: 118%; }
 .lever-btn:hover { transform: translateY(-1px); box-shadow: 0 5px 0 #241811; }
 .lever-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #241811; }
 .lever-btn .lever-kind { font-size: 10px; font-variant: small-caps; letter-spacing: 0.16em; color: var(--brick); }
-.lever-btn .lever-state { font-size: 14px; font-weight: bold; line-height: 1.15; }
+.lever-btn .lever-state { font-size: 13px; white-space: nowrap; font-weight: bold; line-height: 1.15; }
 .lever-btn kbd {
   font-family: inherit; font-size: 10px; padding: 0 5px; border-radius: 3px;
   background: var(--timber); color: var(--cream); border: 1px solid #241811;
@@ -318,7 +318,7 @@ body.contrast .menu-blurb, body.contrast .panel-blurb, body.contrast .hint { col
 
 /* ---------- M3 feel & juice ---------- */
 #hud-par-marker {
-  position: absolute; top: -2px; width: 3px; height: 9px; margin-left: -1px;
+  position: absolute; top: -3px; width: 4px; height: 11px; margin-left: -2px;
   background: var(--cream); border: 1px solid #241811; border-radius: 2px;
   box-shadow: 0 0 5px rgba(247, 239, 219, 0.8); transition: left 0.35s ease;
 }
@@ -356,4 +356,10 @@ body.contrast .menu-blurb, body.contrast .panel-blurb, body.contrast .hint { col
 }
 @media (prefers-reduced-motion: reduce) {
   .vignette.late, #hud-clock.low { animation: none; }
+}
+
+#hud-par-marker::after {
+  content: 'par'; position: absolute; top: 11px; left: 50%;
+  transform: translateX(-50%); font-size: 9px; font-style: italic;
+  color: var(--cream); text-shadow: 0 1px 3px rgba(0,0,0,0.85);
 }
