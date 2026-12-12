@@ -131,3 +131,27 @@ can never get back west from the cattle dock — they ride behind
 the Passengers now. Scorecard on active-play captures: avg 2.1,
 no category below 2 (art direction 3); M5 owns the PEAK pass
 (sign occlusion, foreground dressing, portrait framing).
+
+## v0.5.0 — Graphics & menu max-out (M5)
+
+The PEAK pass. The camera now fits the yard to the aspect instead
+of parking at one distance: landscape offsets the yard clear of the
+register and lever frame, ultrawide keeps every platform in frame,
+and portrait fits the whole yard across the width instead of
+shrinking it into a strip. Destination platforms and name boards
+moved behind their roads (north side) — a berthed train is never
+hidden by its own sign again — and semaphores grew banded posts
+and bigger arms. The menu is two register sheets pinned over the
+live dusk yard, title sheet and roster sheet with the station
+breathing between them, never a flat panel over darkness.
+
+The world filled in: Millbrook gained poster boards, a bench, a
+luggage trolley and hanging canopy lamps; a water tower marks the
+east end, telegraph poles march west, and the village — church
+spire and lit cottages — sits on the north horizon, with a low
+lineside fence, bushes, corner trees and haystacks in the
+foreground. Procedural plank, slate-course and platform-paving
+textures join the grass, gravel and brick; liveries brightened
+with cream lining and brass boiler bands; lamp and headlamp glows,
+softer steam, and a brighter dusk (exposure, hemisphere and sun
+all lifted, lamps taking over as the timetable burns).
