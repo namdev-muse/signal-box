@@ -1,4 +1,4 @@
-// The Signal Box v0.4.0 — bot gates. The anti-slop contract:
+// The Signal Box v0.5.0 — bot gates. The anti-slop contract:
 //   - a no-input bot fails every yard (nothing berths itself);
 //   - a random-act bot cannot flail into a win (500 seeded trials/yard);
 //   - one-strategy bots fail everywhere: always-advance runs into

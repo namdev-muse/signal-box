@@ -1,4 +1,4 @@
-// The Signal Box v0.4.0 — headless render check: menu over the live
+// The Signal Box v0.5.0 — headless render check: menu over the live
 // dusk yard, screens, settings toggles, a full solver playthrough of
 // yard 1 through the public hooks at par, named denials, keyboard
 // play, pause/restart, timetable fail + retry, deep links,
@@ -16,7 +16,7 @@ try {
   await game.goto();
   let inf = await info();
   check('menu screen over live yard', inf.screen === 'menu', JSON.stringify(inf));
-  check('version is 0.4.0', inf.version === '0.4.0');
+  check('version is 0.5.0', inf.version === '0.5.0');
   const menuText = await page.locator('#screen-menu').innerText();
   check('menu title is THE SIGNAL BOX', /SIGNAL/.test(menuText) && /BOX/.test(menuText));
   check('no engine or version text on the menu', !/three\.js|0\.1\.0/i.test(menuText));
@@ -28,6 +28,13 @@ try {
       const el = document.querySelector('.panel-menu');
       return el.scrollHeight <= el.clientHeight + 2 &&
         el.getBoundingClientRect().bottom <= window.innerHeight;
+    }));
+  check('menu is two register sheets over the live yard (M5)',
+    await page.evaluate(() => {
+      const panel = document.querySelector('.panel-menu');
+      const cs = getComputedStyle(panel);
+      return cs.backgroundImage === 'none' &&
+        !!document.querySelector('.menu-left') && !!document.querySelector('.menu-right');
     }));
   check('later yards sealed before unlock',
     await page.locator('.yard-card:disabled').count() === 11);
