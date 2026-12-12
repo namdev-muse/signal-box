@@ -1,7 +1,7 @@
-// The Signal Box v0.3.0 — smoke tests for the pure sim: level shape,
+// The Signal Box v0.4.0 — smoke tests for the pure sim: level shape,
 // lever/signal/advance rules, every named denial, win/lose/score/rank,
-// and the M4 depth systems (coal caps, express deadline, coupling)
-// defined in physics.js but locked in the UI until M4.
+// and the M4 depth systems live from yard 4 (coupling shunt, coal
+// caps, express deadlines, combined late).
 // Run: node tests/smoke.js
 import {
   VERSION, LEVELS, createGame, applyAction, allActions, nextNode,
@@ -14,8 +14,8 @@ function check(name, cond, extra) {
   else { failed++; console.error('  FAIL ' + name + (extra !== undefined ? ' — ' + extra : '')); }
 }
 console.log('smoke: The Signal Box ' + VERSION);
-check('version is 0.3.0', VERSION === '0.3.0');
-check('12 yards at M2', LEVELS.length === 12);
+check('version is 0.4.0', VERSION === '0.4.0');
+check('12 yards', LEVELS.length === 12);
 
 // ---- level shape ----
 for (const level of LEVELS) {
@@ -34,46 +34,69 @@ for (const level of LEVELS) {
     solved && solved.par === level.par, solved && `solver par ${solved.par}`);
 }
 
-// M2 difficulty curve: solver par strictly increasing from yard 3
-// (yards 1–2 are the teaching pair), budgets par+1..par+3.
-check('par strictly increasing from yard 3',
-  LEVELS.slice(2).every((lv, i, arr) => i === 0 || lv.par > arr[i - 1].par),
+// Difficulty curve: M2 pars rose strictly; M4 depth systems make
+// the teaching yards (Y5 coal+express, Y8 coal+express) shorter in
+// turns but harder in constraints — a sawtooth with rest beats, no
+// dip over 2, finale yard the longest. Budgets par+1..par+3.
+check('par sawtooth rises overall, no dip over 2, Y12 longest',
+  LEVELS.slice(3).every((lv, i, arr) => i === 0 || lv.par >= arr[i - 1].par - 2) &&
+  LEVELS[11].par === Math.max(...LEVELS.map((l) => l.par)),
   LEVELS.map((lv) => lv.par).join('/'));
 check('every yard has its own name and identity',
   new Set(LEVELS.map((lv) => lv.name)).size === 12 &&
   LEVELS.every((lv) => lv.blurb && lv.hint && lv.creature));
 check('budgets sit at par+1..par+3 (tight, random cannot flail in)',
   LEVELS.every((lv) => lv.budget - lv.par >= 1 && lv.budget - lv.par <= 3));
-// M2 seeds of the M4 systems: present on the late yards, feasible
-// against the solver route (coal stage covers its train's advances,
-// express timing is inside the timetable, wagon stands in a siding
-// bound for its train's destination) — recorded, not yet enforced.
+// M4 depth systems live from yard 4, layered one at a time then
+// combined. Each system must BIND: coal caps one block above the
+// par route's advances, express deadlines below the berth turn of
+// the route that ignores them, wagons adding real shunt turns.
 for (const level of LEVELS.slice(3)) {
-  check(`Y${level.id}: carries at least one M4 seed`, !!level.seeds &&
-    (level.seeds.coal || level.seeds.express || level.seeds.wagon));
+  check(`Y${level.id}: carries at least one live depth system`,
+    !!(level.coal || level.express || (level.wagons && level.wagons.length)));
+}
+check('layering: coupling teaches Y4, coal+express Y5, all three Y11-Y12',
+  !!LEVELS[3].wagons && !!LEVELS[4].coal && !!LEVELS[4].express &&
+  [LEVELS[10], LEVELS[11]].every((l) => l.wagons && l.coal && l.express));
+function replayStats(level, actions) {
+  let st = createGame(level); const adv = {}; const berth = {}; const denials = [];
+  for (const a of actions) {
+    const r = applyAction(level, st, a);
+    if (!r.ok) denials.push(r.denial);
+    st = r.state;
+    if (a.type === 'advance' && r.ok) adv[a.train] = (adv[a.train] || 0) + 1;
+    for (const e of r.events) if (e.type === 'berth') berth[e.train] = st.turn;
+  }
+  return { state: st, adv, berth, denials };
 }
 for (const level of LEVELS) {
-  if (!level.seeds) continue;
   const { actions } = solveLevel(level);
-  const advBy = {};
-  for (const a of actions) if (a.type === 'advance') advBy[a.train] = (advBy[a.train] || 0) + 1;
-  if (level.seeds.coal) {
-    const seed = level.seeds.coal;
-    check(`Y${level.id}: coal seed covers par advances, tight enough to bind later`,
-      seed.blocks >= advBy[seed.train] && seed.blocks <= advBy[seed.train] + 3,
-      `blocks ${seed.blocks} vs advances ${advBy[seed.train]}`);
+  const { adv } = replayStats(level, actions);
+  if (level.coal) {
+    for (const [id, cap] of Object.entries(level.coal)) {
+      check(`Y${level.id}: coal cap for ${id} is par advances + 1 (tight)`,
+        cap === adv[id] + 1, `cap ${cap} vs advances ${adv[id]}`);
+    }
   }
-  if (level.seeds.express) {
-    const seed = level.seeds.express;
-    check(`Y${level.id}: express seed inside the timetable`,
-      seed.byTurn > level.par / 2 && seed.byTurn <= level.budget,
-      `byTurn ${seed.byTurn} budget ${level.budget}`);
+  if (level.express) {
+    const blind = { ...level, budget: level.budget + 20 };
+    delete blind.express;
+    const blindRoute = solveLevel(blind);
+    const { berth } = replayStats(blind, blindRoute.actions);
+    check(`Y${level.id}: express deadline binds (blind route berths ${berth[level.express.trainId]} > ${level.express.byTurn})`,
+      berth[level.express.trainId] > level.express.byTurn);
   }
-  if (level.seeds.wagon) {
-    const seed = level.seeds.wagon;
-    const owner = level.trains.find((t) => t.id === seed.forTrain);
-    check(`Y${level.id}: seed wagon stands in a siding for its train`,
-      level.nodes[seed.at].kind === 'buffer' && owner && seed.dropAt === owner.dest);
+  if (level.wagons && level.wagons.length) {
+    const blind = { ...level, budget: level.budget + 20 };
+    delete blind.wagons;
+    const blindPar = solveLevel(blind).par;
+    check(`Y${level.id}: coupling shunt adds real turns (par ${level.par} > blind ${blindPar})`,
+      level.par >= blindPar + 4);
+    for (const w of level.wagons) {
+      const owner = level.trains.find((t) => t.id === w.forTrain);
+      check(`Y${level.id}: ${w.name} stands in a siding for the ${owner.name}, drops at its berth`,
+        level.nodes[w.at].kind === 'buffer' && w.dropAt === owner.dest);
+    }
   }
 }
 
@@ -179,16 +202,21 @@ for (const level of LEVELS) {
   for (const a of actions) s = applyAction(level, s, a).state;
   check(`Y${level.id}: solver route wins at par, rank S`,
     s.status === 'won' && s.turn === level.par && rankFor(level, s) === 'S');
-  check(`Y${level.id}: score = 300/train + 100 + 25/spare turn`,
-    scoreFor(level, s) === level.trains.length * 300 + 100 + (level.budget - level.par) * 25,
+  check(`Y${level.id}: score = 300/train + 150/wagon + 100 + 25/spare turn`,
+    scoreFor(level, s) === level.trains.length * 300 +
+      (level.wagons ? level.wagons.length * 150 : 0) +
+      100 + (level.budget - level.par) * 25,
     scoreFor(level, s));
   const after = applyAction(level, s, { type: 'flip', lever: 0 });
   check(`Y${level.id}: acting after the yard is won is denied`, !after.ok && /yard is clear/.test(after.denial));
   // Waste turns flipping to run the timetable out.
   let s2 = createGame(level);
   while (s2.status === 'playing') s2 = applyAction(level, s2, { type: 'flip', lever: 0 }).state;
-  check(`Y${level.id}: timetable out loses the yard`,
-    s2.status === 'lost' && s2.loseReason === 'timetable' && s2.turn === level.budget);
+  check(`Y${level.id}: wasting turns loses the yard (${level.express ? 'express' : 'timetable'})`,
+    s2.status === 'lost' &&
+    s2.loseReason === (level.express ? 'express' : 'timetable') &&
+    s2.turn === (level.express ? level.express.byTurn : level.budget),
+    `${s2.loseReason} at ${s2.turn}`);
   check(`Y${level.id}: no rank on a loss`, rankFor(level, s2) === null);
   check(`Y${level.id}: berthed count tracks berths`,
     berthedCount(s) === level.trains.length && berthedCount(createGame(level)) === 0);
@@ -214,7 +242,7 @@ for (const level of LEVELS) {
     allActions(LEVELS[2]).length === 2 + 2 + 3);
 }
 
-// ---- M4 depth systems: defined + unit-tested, locked in UI ----
+// ---- M4 depth systems: unit rules + the coupling shunt ----
 function depthLevel(extra) {
   return {
     id: 98, name: 'Depth test', budget: 20, par: 4,
@@ -292,6 +320,56 @@ function depthLevel(extra) {
   const r3 = applyAction(fouled, createGame(fouled), { type: 'advance', train: 'x' });
   check('coupling: foreign wagon fouls the line, denied by name',
     !r3.ok && /fouls the line/.test(r3.denial), r3.denial);
+}
+
+// Coupling shunt on yard 4: enter the quarry, couple, draw out
+// backwards to the junction; a siding without your wagon traps.
+{
+  const level = LEVELS[3];
+  let s = createGame(level);
+  const seq = [
+    ...Array(4).fill({ type: 'advance', train: 'mail' }), // m1, merge, x1, j1 (points stand Quarry)
+    { type: 'signal', lever: 0 },
+    { type: 'advance', train: 'mail' }, // q1
+  ];
+  for (const a of seq) s = applyAction(level, s, a).state;
+  let r = applyAction(level, s, { type: 'advance', train: 'mail' }); // quarryBuf, couple
+  check('shunt: entering the siding couples the fish van',
+    r.ok && r.state.wagons[0].attachedTo === 'mail' &&
+    r.events.some((e) => e.type === 'couple'));
+  s = r.state;
+  check('shunt: coupled in a dead end means drawing out',
+    s.trains.find((t) => t.id === 'mail').drawingOut === true &&
+    nextNode(level, s, 'mail') === 'q1');
+  r = applyAction(level, s, { type: 'advance', train: 'mail' });
+  check('shunt: advance draws out backwards one block',
+    r.ok && r.state.trains.find((t) => t.id === 'mail').at === 'q1' &&
+    r.events[0].drawingOut === true);
+  s = r.state;
+  r = applyAction(level, s, { type: 'advance', train: 'mail' });
+  check('shunt: drawing out ends at the junction, drawnOut event fires',
+    r.ok && r.state.trains.find((t) => t.id === 'mail').at === 'j1' &&
+    r.state.trains.find((t) => t.id === 'mail').drawingOut === false &&
+    r.events.some((e) => e.type === 'drawnOut'));
+  // Wrong siding without your wagon is still a buffer trap (Y4 pass
+  // into the quarry after the van is gone would need the road; use
+  // yard 1 coal siding, already covered) — foreign wagon fouls:
+  const y7 = LEVELS[6];
+  let s7 = createGame(y7);
+  s7.trains.find((t) => t.id === 'coal').at = 'b1';
+  const rf = applyAction(y7, s7, { type: 'advance', train: 'coal' });
+  check('shunt: another train\'s wagon fouls the siding, denied by name',
+    !rf.ok && /fouls the line/.test(rf.denial), rf.denial);
+}
+// Coal caps bind only the listed engines.
+{
+  const level = LEVELS[4]; // Y5 coal {pass:14}
+  let s = createGame(level);
+  s = applyAction(level, s, { type: 'advance', train: 'coal' }).state;
+  check('coal: uncapped engines burn nothing and never strand',
+    s.coalLeft.pass === 14 && !('coal' in s.coalLeft));
+  s = applyAction(level, s, { type: 'advance', train: 'pass' }).state;
+  check('coal: capped engine burns one block per advance', s.coalLeft.pass === 13);
 }
 
 console.log(`smoke: ${passed} passed, ${failed} failed`);

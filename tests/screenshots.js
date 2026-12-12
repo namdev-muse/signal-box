@@ -1,4 +1,4 @@
-// The Signal Box v0.3.0 — capture the README / scorecard evidence set
+// The Signal Box v0.4.0 — capture the README / scorecard evidence set
 // into docs/screenshots/: menu, active play at three sizes, yard 2
 // shared junction, yard 3 three trains, complete, game-over, and a
 // signal-clear motion pair.
@@ -93,6 +93,27 @@ async function snap(game, name) {
     }, acts12);
     await page.waitForTimeout(2200);
     await snap(game, 'yard12-finale-1280x720.png');
+
+    // Yard 4: coupling shunt — Mail coupled in the quarry siding.
+    await game.goto('?level=4&unlock=1');
+    await page.waitForTimeout(700);
+    await page.evaluate(() => {
+      const h = window.__signalbox;
+      h.advance('mail'); h.advance('mail'); h.advance('mail'); h.advance('mail');
+      h.signal(0); h.advance('mail'); h.advance('mail');
+    });
+    await page.waitForTimeout(2200);
+    await snap(game, 'yard4-coupling-1280x720.png');
+
+    // Yard 10: coupling + express mid-dispatch (late-game systems).
+    await game.goto('?level=10&unlock=1');
+    await page.waitForTimeout(700);
+    const acts10 = solveLevel(LEVELS[9]).actions.slice(0, 26);
+    await page.evaluate((acts) => {
+      for (const a of acts) window.__signalbox.act(a);
+    }, acts10);
+    await page.waitForTimeout(2200);
+    await snap(game, 'yard10-systems-1280x720.png');
 
     // Game over: timetable run out.
     await game.goto('?level=1&unlock=1');
