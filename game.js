@@ -1032,7 +1032,8 @@ function updateHud() {
     const destLamp = destLampMats.get(def.dest);
     if (destLamp) destLamp.emissiveIntensity = t.berthed ? 4.2 : 2.0;
     row.querySelector('.train-state').textContent = t.berthed ? 'berthed ✓'
-      : t.drawingOut ? 'drawing out of the siding' : 'on the road';
+      : t.drawingOut ? 'drawing out of the siding'
+      : state.visited[def.id] ? 'turned ✓ · on the road' : 'on the road';
     row.querySelector('.advance-btn').disabled = t.berthed || state.status !== 'playing';
     const idx = level.trains.findIndex((x) => x.id === def.id);
     row.querySelector('.advance-btn').textContent =
@@ -1195,7 +1196,7 @@ function doAction(action) {
           mesh.position.set(-4.45, 0, 0);
           mesh.rotation.set(0, 0, 0);
         }
-        toast(`${wdef.name} coupled to the ${def.name} — tap Advance to draw out of the siding.`, 3200);
+        toast(`${wdef.name} coupled to the ${def.name} — set the points for the road ahead, then tap Advance to draw out.`, 3400);
         pulse($('chip-coupling'), 'stamp');
       } else {
         toast(`${wdef.name} delivered behind the ${def.name}. +150`, 2600);
@@ -1204,7 +1205,7 @@ function doAction(action) {
     } else if (ev.type === 'drawnOut') {
       sfx.turned();
       const def = level.trains.find((t) => t.id === ev.train);
-      toast(`The ${def.name} is drawn out — set the points for the road ahead, then clear the signal.`, 2800);
+      toast(`The ${def.name} is drawn out — clear the signal when the road ahead stands set.`, 2800);
     }
   }
   updateHud();
