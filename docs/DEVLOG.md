@@ -35,3 +35,35 @@ and a timber lever frame — authored for this game only.
 
 Built locally at M1; repo creation, upload, Pages and the first live
 playtest are the next milestone run's first job.
+
+## v0.2.0 — Twelve yards (M2 level craft)
+
+The roster grows from three teaching yards to twelve, each with its
+own track plan and dispatch problem, solver par strictly increasing
+from yard 3: 29 → 30 → 32 → 33 → 35 → 37 → 39 → 41 → 43 → 46.
+
+**New dispatch problems, one at a time:** Four Roads at Dusk teaches
+cycle order at a four-road frame (work the roads in the order the
+lever visits them); The Run-Round and Turn the Coal Wagons make a
+train work the same junction twice, loop first and berth last, with
+the other trains threaded between; The Single Line queues three
+trains down one road east; Three Frames and The Night Mail thread
+three junctions in series; The Diamond Crossing splits the yard
+into north and south frames with a trap road between them; Last
+Train Home combines loop, four-road frame and three junctions.
+
+**Seeds planted:** every late yard records a seed of the depth
+systems to come — coal stages sized to bind later, express timings
+inside the timetable, and labelled wagons (fish van, milk churns,
+parcels van, brake van) standing in the sidings, waiting for the
+coupling roster. The register pages stay sealed until M4.
+
+**Solver, exact and fast:** the BFS par certifier now prunes two
+dominated branches (clearing a signal before a train stands on the
+junction; advancing somewhere a train can never berth from) —
+verified to return identical pars on all twelve yards while
+solving ~100× faster, so the full bot gate (random 0/500,
+one-strategy, solver replay, par−1 unsolvable) runs in seconds.
+
+Third lever frame wired throughout: `E` flips it, `D` clears its
+signal; the roster menu is now a two-column register grid.
