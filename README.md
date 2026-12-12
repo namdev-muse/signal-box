@@ -8,6 +8,8 @@ timetable runs out.
 
 ![The Signal Box menu over the live dusk yard](docs/screenshots/menu-1280x720.png)
 
+**Play it:** https://namdev-muse.github.io/signal-box/ — v1.0.0, twelve yards.
+
 ## How to play
 
 One tap, one turn. There are exactly three kinds of work:
@@ -36,7 +38,7 @@ are saved per yard.
 
 ![Working the evening timetable](docs/screenshots/gameplay-1280x720.png)
 
-## Yards (v0.5.0)
+## Yards (v1.0.0)
 
 Twelve hand-crafted yards. From yard 4 the register's depth pages
 open, one system at a time, then combined:
@@ -93,7 +95,7 @@ detour bot strands its engine out of coal.
 
 ![Shunting the fish van out of the quarry siding](docs/screenshots/yard4-coupling-1280x720.png)
 
-## Feel of the box (v0.5.0)
+## Feel of the box (v1.0.0)
 
 Every piece of work answers within a breath: the ground lever swings
 and the points disc turns to the standing route, the semaphore arm
@@ -133,6 +135,14 @@ npm run tail-check    # size sweep 1280x720 / 2560x1080 / 1080x2340
 npm run screenshots   # regenerate docs/screenshots
 npm run serve         # local play at http://localhost:8966
 ```
+
+## Known issues
+
+None game-breaking. Cosmetic only: the station name board is partly
+occluded by a lamp post at some yard angles, the foreground gravel
+reads fairly empty, and corner trees clip at the bottom edge in
+portrait. Desktop-first by design; portrait is playable but the
+register and lever frame are at their tightest there.
 
 ## License
 

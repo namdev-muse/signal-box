@@ -1,4 +1,4 @@
-// The Signal Box v0.5.0 — 3D railway signalling puzzle (Three.js
+// The Signal Box v1.0.0 — 3D railway signalling puzzle (Three.js
 // 0.160.0, pinned CDN import map, no build step). Dusk country
 // station: set the points, clear the semaphore, advance each train
 // one block at a time to its own destination before the timetable
