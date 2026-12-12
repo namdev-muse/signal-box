@@ -95,6 +95,11 @@ try {
   inf = await info();
   check('leaving at danger denied, free, named in toast',
     inf.turn === 2 && /Signal at danger/.test(await page.locator('#toast-text').innerText()));
+  check('denial toast is visibly rendered (on class + opacity)',
+    await page.evaluate(() => {
+      const t = document.getElementById('toast');
+      return t.classList.contains('on') && parseFloat(getComputedStyle(t).opacity) > 0.9;
+    }));
 
   // Restart, then solver playthrough at par through public hooks.
   await page.keyboard.press('r');
