@@ -95,8 +95,12 @@ try {
   inf = await info();
   check('leaving at danger denied, free, named in toast',
     inf.turn === 2 && /Signal at danger/.test(await page.locator('#toast-text').innerText()));
+  // Re-trigger the denial and read visibility in-page: under slow
+  // software rendering a round-trip can outlast the toast itself.
   check('denial toast is visibly rendered (on class + opacity)',
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
+      window.__signalbox.advance('mail');
+      await new Promise((r) => setTimeout(r, 450));
       const t = document.getElementById('toast');
       return t.classList.contains('on') && parseFloat(getComputedStyle(t).opacity) > 0.9;
     }));
@@ -194,6 +198,8 @@ try {
   await page.waitForTimeout(250);
   inf = await info();
   check('D clears lever 3 signal', inf.turn === 2 && inf.signals[2] === true);
+  check('lever frame shows cycle position (state, not oracle)',
+    /2 of 2/.test(await page.locator('#frame').innerText()));
 
   check('zero console/page errors', game.errors.length === 0, game.errors.join(' | '));
 } finally {
