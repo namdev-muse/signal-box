@@ -155,3 +155,16 @@ textures join the grass, gravel and brick; liveries brightened
 with cream lining and brass boiler bands; lamp and headlamp glows,
 softer steam, and a brighter dusk (exposure, hemisphere and sun
 all lifted, lamps taking over as the timetable burns).
+
+## v1.0.0 — Release (M6)
+
+Release only, no new mechanics. The M5 PEAK scorecard (avg 2.6, no
+category below 2) and live FUN playtests across the sprint (Y1 at
+par Rank S, Y4/Y8/Y12 spread, Y6 at par, Y12 with every depth
+system binding) clear the release gate, so the box opens at
+v1.0.0: version bump, README play link + known issues, refreshed
+screenshots, full test suite re-run, live verification and a final
+live playthrough before the tag. Twelve yards, three depth systems
+(coupling, coal, express) layered from yard 4 and combined at the
+end, solver-certified pars, and a dusk that deepens as the
+timetable burns. Last train home.
