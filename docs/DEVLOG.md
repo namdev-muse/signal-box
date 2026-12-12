@@ -92,3 +92,42 @@ junction), smaller steam so signs stay readable, signal box moved
 clear of the west roads. Feedback counts, dusk and music lift are
 exposed on the debug hook and asserted in the render check — no
 event is dead.
+
+## v0.4.0 — Depth systems (M4)
+
+The register's three sealed pages open, layered one system at a
+time from yard 4, then combined. **Coupling** teaches first (Y4):
+a wagon stands in a dead-end siding, so collecting it is a shunt —
+send its train in to couple, tap Advance again to draw out
+backwards block by block to the junction (the engine keeps facing
+into the siding), set the points, and berth with the wagon behind
+you (+150). A siding with no wagon of yours stays a buffer trap,
+and another train's wagon fouls the line by name. **Coal + express**
+land at Y5: every advance burns a block (caps sit one block above
+the par route where a loop/shunt detour could waste them), and the
+express train must berth by its deadline turn or the yard fails —
+it jumps the dispatch queue and costs extra flips for everyone
+else. Then the systems combine: coupling at the far frame (Y7),
+coal+express on the same engine (Y8), a Night Mail express (Y9),
+coupling+express at the diamond (Y10), and all three pages open
+for the Inspector (Y11) and the Last Train Home (Y12). The systems
+interact: the shunt detour burns coal and turns against the
+express deadline, and dispatch order decides who waits at the
+frame. Register chips are live state (coal left, express countdown,
+wagon waiting/coupled/delivered) and explain their rule on tap;
+rows carry the same readouts, the Advance button becomes Draw out
+in a siding, and one-shot warnings name a closing express deadline
+or a low coal stage. Yard cards tag their systems on the roster.
+
+Tuning is solver-certified and ablation-proved: pars sawtooth
+35/33/34/40/39/40/46/49/51 (teaching yards shorter in turns,
+harder in constraints), express deadlines sit below the berth turn
+of the route that ignores them, and bots that ignore a system fail
+its yards — express-blind planners miss their deadlines,
+coupling-blind planners berth every train and still never win, and
+a coal-blind detour bot strands its engine out of coal. One seed
+was corrected: the Y7 milk churns were bound for the Coal, which
+can never get back west from the cattle dock — they ride behind
+the Passengers now. Scorecard on active-play captures: avg 2.1,
+no category below 2 (art direction 3); M5 owns the PEAK pass
+(sign occlusion, foreground dressing, portrait framing).
