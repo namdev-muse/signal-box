@@ -1,4 +1,4 @@
-// The Signal Box v0.2.0 — smoke tests for the pure sim: level shape,
+// The Signal Box v0.3.0 — smoke tests for the pure sim: level shape,
 // lever/signal/advance rules, every named denial, win/lose/score/rank,
 // and the M4 depth systems (coal caps, express deadline, coupling)
 // defined in physics.js but locked in the UI until M4.
@@ -14,7 +14,7 @@ function check(name, cond, extra) {
   else { failed++; console.error('  FAIL ' + name + (extra !== undefined ? ' — ' + extra : '')); }
 }
 console.log('smoke: The Signal Box ' + VERSION);
-check('version is 0.2.0', VERSION === '0.2.0');
+check('version is 0.3.0', VERSION === '0.3.0');
 check('12 yards at M2', LEVELS.length === 12);
 
 // ---- level shape ----

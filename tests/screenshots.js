@@ -1,4 +1,4 @@
-// The Signal Box v0.2.0 — capture the README / scorecard evidence set
+// The Signal Box v0.3.0 — capture the README / scorecard evidence set
 // into docs/screenshots/: menu, active play at three sizes, yard 2
 // shared junction, yard 3 three trains, complete, game-over, and a
 // signal-clear motion pair.

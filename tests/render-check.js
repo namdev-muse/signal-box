@@ -1,4 +1,4 @@
-// The Signal Box v0.2.0 — headless render check: menu over the live
+// The Signal Box v0.3.0 — headless render check: menu over the live
 // dusk yard, screens, settings toggles, a full solver playthrough of
 // yard 1 through the public hooks at par, named denials, keyboard
 // play, pause/restart, timetable fail + retry, deep links,
@@ -16,7 +16,7 @@ try {
   await game.goto();
   let inf = await info();
   check('menu screen over live yard', inf.screen === 'menu', JSON.stringify(inf));
-  check('version is 0.2.0', inf.version === '0.2.0');
+  check('version is 0.3.0', inf.version === '0.3.0');
   const menuText = await page.locator('#screen-menu').innerText();
   check('menu title is THE SIGNAL BOX', /SIGNAL/.test(menuText) && /BOX/.test(menuText));
   check('no engine or version text on the menu', !/three\.js|0\.1\.0/i.test(menuText));
@@ -80,6 +80,10 @@ try {
   await page.waitForTimeout(250);
   check('sealed chip names itself (no dead button)',
     /sealed/.test(await page.locator('#toast-text').innerText()));
+  check('HUD shows berthed pips + par marker, dusk starts low (M3)',
+    /Berthed ○ 0\/1/.test(await page.locator('#hud-berthed').innerText()) &&
+    await page.locator('#hud-par-marker').count() === 1 &&
+    inf.dusk < 0.2 && inf.musicLift === 0, JSON.stringify(inf));
   const frameText = await page.locator('#frame').innerText();
   check('lever frame shows points route + signal danger',
     /Coal Siding/.test(frameText) && /Danger/.test(frameText), frameText);
@@ -105,11 +109,19 @@ try {
       return t.classList.contains('on') && parseFloat(getComputedStyle(t).opacity) > 0.9;
     }));
 
+  inf = await info();
+  check('denial fired its feedback tier, toast kinded danger (M3)',
+    (inf.feedback.denied || 0) >= 1 && inf.lastFeedback.tier === 'medium' &&
+    await page.evaluate(() => document.getElementById('toast').dataset.kind === 'danger'),
+    JSON.stringify(inf.feedback));
+
   // Restart, then solver playthrough at par through public hooks.
   await page.keyboard.press('r');
   await page.waitForTimeout(500);
   inf = await info();
   check('R restarts the yard clean', inf.turn === 0 && inf.screen === 'playing');
+  check('restart fired its feedback bundle (M3)', (inf.feedback.restart || 0) >= 1,
+    JSON.stringify(inf.feedback));
   const { actions } = solveLevel(LEVELS[0]);
   await page.evaluate((acts) => {
     for (const a of acts) window.__signalbox.act(a);
@@ -122,6 +134,14 @@ try {
     await page.locator('#screen-complete.open').count() === 1 &&
     (await page.locator('#complete-rank').innerText()) === 'S');
   check('yard 2 unlocked by the win', inf.unlocked >= 2);
+  check('every core event fired feedback; music lifted; dusk deepened (M3)',
+    ['flip', 'signal', 'advance', 'danger', 'berth', 'won']
+      .every((t) => (inf.feedback[t] || 0) >= 1) &&
+    inf.musicLift >= 1 && inf.duskTarget > 0.5,
+    JSON.stringify({ feedback: inf.feedback, musicLift: inf.musicLift, duskTarget: inf.duskTarget }));
+  check('berthed pip filled + score counted up (M3)',
+    /Berthed ● 1\/1/.test(await page.locator('#hud-berthed').innerText()) &&
+    /425 pts/.test(await page.locator('#hud-score').innerText()));
 
   // Next yard + keyboard play (Q flip, A signal, 1 advance).
   await page.click('#btn-next');
@@ -200,6 +220,11 @@ try {
   check('D clears lever 3 signal', inf.turn === 2 && inf.signals[2] === true);
   check('lever frame shows cycle position (state, not oracle)',
     /2 of 2/.test(await page.locator('#frame').innerText()));
+  await page.waitForTimeout(900);
+  inf = await info();
+  check('dusk visibly deepens as the timetable burns (M3)',
+    inf.dusk > 0.06 && inf.duskTarget > inf.dusk - 0.05,
+    JSON.stringify({ dusk: inf.dusk, duskTarget: inf.duskTarget }));
 
   check('zero console/page errors', game.errors.length === 0, game.errors.join(' | '));
 } finally {
