@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>The Signal Box — a railway signalling puzzle</title>
+<meta name="description" content="The Signal Box: a 3D turn-based railway signalling puzzle. Work the lever frame at dusk — set the points, clear the signals, and berth the Mail, the Coal and the Passengers before the timetable runs out.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="style.css?v=0.1.0">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="canvas-wrap"></div>
+<div id="vignette" class="vignette" aria-hidden="true"></div>
+<div id="flash" class="flash" aria-hidden="true"></div>
+
+<!-- HUD: the timetable is the biggest number on screen -->
+<div id="hud" class="hidden">
+  <div class="hud-plank">
+    <span id="hud-yard">Yard 1 — First Lever</span>
+    <span id="hud-clock" title="Turns left on the timetable">◷ 22</span>
+    <span id="hud-turns">Turn 0 / 22 · par 20</span>
+    <span id="hud-berthed" title="Trains berthed">Berthed 0/1</span>
+    <span id="hud-score">0 pts</span>
+    <button id="btn-mute-hud" class="icon-btn" type="button" aria-label="Toggle sound">♪</button>
+    <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause game">II</button>
+  </div>
+  <div class="hud-clock-track" aria-hidden="true"><span id="hud-clock-bar"></span></div>
+</div>
+
+<!-- Train register: where every train is bound, and where it stands -->
+<div id="register" class="hidden" aria-label="Train register">
+  <p class="register-title">Train register</p>
+  <div id="register-rows"></div>
+  <div class="chip-row">
+    <button id="chip-coal" class="chip chip-locked" type="button" aria-label="Coal (sealed page)">? Coal</button>
+    <button id="chip-express" class="chip chip-locked" type="button" aria-label="Express (sealed page)">? Express</button>
+    <button id="chip-coupling" class="chip chip-locked" type="button" aria-label="Coupling (sealed page)">? Coupling</button>
+  </div>
+  <p id="hint" class="hint"></p>
+</div>
+
+<!-- Lever frame: points levers and signal levers, one tap each -->
+<div id="frame" class="hidden" role="group" aria-label="Lever frame">
+  <p class="frame-title">Lever frame</p>
+  <div id="frame-levers"></div>
+</div>
+<p id="controls-line" class="hidden">Click a train to advance it · Q/W points · A/S signals · 1/2/3 advance train · arrows select · Enter advances · R restarts · Esc pauses</p>
+
+<div id="toast" class="toast" aria-hidden="true"><span id="toast-text"></span></div>
+<div id="intro" class="intro" aria-hidden="true"><span id="intro-text"></span></div>
+<div id="pops" class="pops" aria-hidden="true"></div>
+<div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
+
+<!-- Main menu over the live dusk yard -->
+<div id="screen-menu" class="overlay open">
+  <div class="panel panel-menu">
+    <div class="menu-cols"><div class="menu-left">
+      <p class="title-rule" aria-hidden="true"><span></span><span class="title-signal" aria-hidden="true"></span><span></span></p>
+      <h1>THE<br>SIGNAL BOX</h1>
+      <p class="title-sub">— points · signals · the evening timetable —</p>
+      <p class="menu-blurb">Dusk at a country station, and every train wants the
+        road at once. Work the lever frame: set the points, clear the
+        signals, and berth the Mail, the Coal and the Passengers —
+        each in its own place — before the timetable runs out.</p>
+      <button id="btn-play" class="btn btn-primary" type="button">Take the lever frame</button>
+    </div><div class="menu-right">
+      <p class="menu-label">Yards on tonight's roster</p>
+      <div id="yard-cards" class="yard-cards"></div>
+      <div class="menu-row">
+        <button id="btn-how" class="btn btn-secondary" type="button">How to signal</button>
+        <button id="btn-settings" class="btn btn-secondary" type="button">Settings</button>
+        <button id="btn-mute" class="btn btn-secondary" type="button">Sound: on</button>
+      </div>
+      <p class="menu-foot">One tap, one turn · a flip is a turn no train moves</p>
+    </div></div>
+  </div>
+</div>
+
+<div id="screen-how" class="overlay">
+  <div class="panel">
+    <h2>How to signal</h2>
+    <ul class="how-list">
+      <li><strong>Advance</strong> a train one block (1 turn) by tapping it, its register button, or its number key. It follows the points as they stand.</li>
+      <li><strong>Points lever</strong> (Q / W, 1 turn) cycles a junction's points to the next route. The frame shows where the points stand — never where they should.</li>
+      <li><strong>Signal lever</strong> (A / S, 1 turn) clears the semaphore. A train may only leave a junction past a cleared signal — and moving the points drops the signal back to danger. Points first, then signal, then advance.</li>
+      <li>Points cannot move under a train standing on the junction, and no train may enter an occupied block. Work that cannot be done is refused by name and costs nothing.</li>
+      <li>Win by <strong>berthing every train at its own destination</strong> within the timetable. Wrong sidings end at the buffer stops — restart is instant, failure is cheap.</li>
+      <li>Route-setting competes with movement: every flip and signal-clear is a turn no train moves. The order you dispatch trains in is the puzzle. Match par for rank S.</li>
+    </ul>
+    <button id="btn-how-back" class="btn btn-primary" type="button">Back to the box</button>
+  </div>
+</div>
+
+<div id="screen-settings" class="overlay">
+  <div class="panel">
+    <h2>Settings</h2>
+    <label class="setting"><input type="checkbox" id="set-shake" checked> Screen shake</label>
+    <label class="setting"><input type="checkbox" id="set-flash" checked> Lamp flashes</label>
+    <label class="setting"><input type="checkbox" id="set-music" checked> Station music</label>
+    <label class="setting"><input type="checkbox" id="set-text"> Large text</label>
+    <label class="setting"><input type="checkbox" id="set-contrast"> High contrast panels</label>
+    <button id="btn-settings-back" class="btn btn-primary" type="button">Back</button>
+  </div>
+</div>
+
+<div id="screen-pause" class="overlay">
+  <div class="panel">
+    <h2>Tea break</h2>
+    <p class="panel-blurb">The yard waits. The timetable does not burn while you rest.</p>
+    <button id="btn-resume" class="btn btn-primary" type="button">Back to the frame</button>
+    <button id="btn-restart-pause" class="btn btn-secondary" type="button">Restart yard</button>
+    <button id="btn-quit-pause" class="btn btn-secondary" type="button">Back to the roster</button>
+  </div>
+</div>
+
+<div id="screen-complete" class="overlay">
+  <div class="panel">
+    <p class="title-rule" aria-hidden="true"><span></span><span class="title-signal" aria-hidden="true"></span><span></span></p>
+    <h2 id="complete-title">The yard is clear</h2>
+    <p id="complete-rank" class="rank-badge">S</p>
+    <p id="complete-line" class="panel-blurb"></p>
+    <p id="complete-score" class="score-line"></p>
+    <button id="btn-next" class="btn btn-primary" type="button">Next yard</button>
+    <button id="btn-replay" class="btn btn-secondary" type="button">Work it again</button>
+    <button id="btn-menu-complete" class="btn btn-secondary" type="button">Back to the roster</button>
+  </div>
+</div>
+
+<div id="screen-gameover" class="overlay">
+  <div class="panel">
+    <h2 id="gameover-title">The timetable is missed</h2>
+    <p id="gameover-line" class="panel-blurb"></p>
+    <p id="gameover-score" class="score-line"></p>
+    <button id="btn-retry" class="btn btn-primary" type="button">Work the yard fresh</button>
+    <button id="btn-menu-gameover" class="btn btn-secondary" type="button">Back to the roster</button>
+  </div>
+</div>
+
+<script type="module" src="game.js?v=0.1.0"></script>
+</body>
+</html>
