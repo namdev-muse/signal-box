@@ -315,3 +315,45 @@ body.contrast .menu-blurb, body.contrast .panel-blurb, body.contrast .hint { col
   #hud-clock { font-size: 21px; }
   .toast { top: 84px; font-size: 14px; }
 }
+
+/* ---------- M3 feel & juice ---------- */
+#hud-par-marker {
+  position: absolute; top: -2px; width: 3px; height: 9px; margin-left: -1px;
+  background: var(--cream); border: 1px solid #241811; border-radius: 2px;
+  box-shadow: 0 0 5px rgba(247, 239, 219, 0.8); transition: left 0.35s ease;
+}
+.hud-clock-track { position: relative; overflow: visible; }
+#hud-clock-bar { border-radius: 3px; }
+#hud-clock.pulse, #hud-berthed.pulse { animation: hudpulse 0.34s ease-out; display: inline-block; }
+@keyframes hudpulse { 35% { transform: scale(1.18); color: var(--brass-bright); } }
+.lever-btn.pulse { animation: leverpulse 0.34s ease-out; }
+@keyframes leverpulse {
+  35% { transform: translateY(2px) scale(1.05); box-shadow: 0 1px 0 #241811, 0 0 14px rgba(232, 188, 98, 0.85); }
+}
+.register-row.pulse { animation: rowpulse 0.4s ease-out; }
+@keyframes rowpulse { 35% { background: rgba(201, 151, 63, 0.32); } }
+.register-row.selected { background: rgba(201, 151, 63, 0.18); box-shadow: inset 3px 0 0 var(--brass); }
+.register-row.stamp { animation: rowstamp 0.55s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes rowstamp {
+  0% { transform: scale(1.07) rotate(-0.7deg); background: rgba(46, 125, 79, 0.3); }
+  100% { transform: scale(1) rotate(0); }
+}
+.denied-shake { animation: deniedshake 0.38s ease-in-out; }
+@keyframes deniedshake {
+  20% { transform: translateX(-4px); } 45% { transform: translateX(4px); }
+  70% { transform: translateX(-3px); } 90% { transform: translateX(2px); }
+}
+.toast[data-kind="danger"] { border-left-color: var(--signal-red); }
+.toast[data-kind="buffer"] { border-left-color: #5e1c14; background: linear-gradient(180deg, #f6e3d3, #e9cdb4); }
+.toast[data-kind="occupied"] { border-left-color: var(--brick); }
+.toast[data-kind="points"] { border-left-color: var(--brass); }
+.toast[data-kind="berthed"] { border-left-color: var(--signal-green); }
+.toast[data-kind="sealed"] { border-left-color: var(--slate); font-style: italic; }
+.pop-small { font-size: 15px; font-variant: small-caps; letter-spacing: 0.05em; }
+.vignette.late { animation: latepulse 1.1s ease-in-out infinite; }
+@keyframes latepulse {
+  50% { background: radial-gradient(ellipse at 50% 42%, transparent 48%, rgba(94, 28, 20, 0.55) 100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vignette.late, #hud-clock.low { animation: none; }
+}

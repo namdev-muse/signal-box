@@ -1,4 +1,4 @@
-// The Signal Box v0.2.0 — pure deterministic sim (no DOM, no Three.js,
+// The Signal Box v0.3.0 — pure deterministic sim (no DOM, no Three.js,
 // no Math.random). One readable verb: work the yard, one tap at a time.
 // A dusk country station: set the points with the lever frame, then
 // advance each train one block at a time to its own destination —
@@ -47,7 +47,7 @@
 //       every wagon delivered. Interacts with coal + express: the
 //       collection detour burns coal and turns against a deadline.
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 // Level shape:
 //   nodes: {id: {x, z, label?, kind?}}   kind: 'dest'|'buffer'|'junction'

@@ -1,4 +1,4 @@
-// The Signal Box v0.2.0 — 3D railway signalling puzzle (Three.js
+// The Signal Box v0.3.0 — 3D railway signalling puzzle (Three.js
 // 0.160.0, pinned CDN import map, no build step). Dusk country
 // station: set the points, clear the semaphore, advance each train
 // one block at a time to its own destination before the timetable
@@ -69,12 +69,27 @@ const sfx = {
   signal: () => { tone(1568, 0.34, { type: 'sine', gain: 0.13 }); tone(2093, 0.26, { type: 'sine', gain: 0.07, delay: 0.02 }); noiseBurst(0.07, { gain: 0.12, freq: 500 }); },
   chuff: () => { noiseBurst(0.16, { gain: 0.16, freq: 620 }); noiseBurst(0.13, { gain: 0.11, freq: 520, delay: 0.14 }); tone(96, 0.2, { type: 'triangle', gain: 0.07, slide: -24 }); },
   berth: () => { tone(1319, 0.4, { gain: 0.14 }); tone(1760, 0.5, { gain: 0.12, delay: 0.13 }); tone(2637, 0.4, { gain: 0.06, delay: 0.26 }); },
-  denied: () => { tone(196, 0.2, { type: 'square', gain: 0.07 }); tone(185, 0.26, { type: 'square', gain: 0.07, delay: 0.13 }); },
+  denied: (kind = 'info') => {
+    // Pitch tells the reason before the toast is read: buffer stops
+    // thud lowest, danger sits mid, occupied knocks twice.
+    const base = { buffer: 131, danger: 196, occupied: 165, points: 175,
+      berthed: 220, sealed: 247, info: 196 }[kind] || 196;
+    tone(base, 0.2, { type: 'square', gain: 0.07 });
+    tone(base * 0.94, 0.26, { type: 'square', gain: 0.07, delay: 0.13 });
+    if (kind === 'occupied') noiseBurst(0.06, { gain: 0.12, freq: 380, delay: 0.05 });
+    if (kind === 'buffer') noiseBurst(0.14, { gain: 0.16, freq: 240 });
+  },
+  danger: () => { noiseBurst(0.07, { gain: 0.13, freq: 460, delay: 0.28 }); tone(392, 0.16, { type: 'triangle', gain: 0.06, delay: 0.3 }); },
+  clank: () => { noiseBurst(0.08, { gain: 0.1, freq: 980, delay: 0.38 }); tone(587, 0.12, { type: 'triangle', gain: 0.045, delay: 0.38 }); },
+  clockWarn: () => { tone(1175, 0.09, { type: 'sine', gain: 0.06 }); tone(1175, 0.09, { type: 'sine', gain: 0.045, delay: 0.16 }); },
+  restart: () => { noiseBurst(0.08, { gain: 0.14, freq: 520 }); tone(659, 0.2, { type: 'triangle', gain: 0.08, delay: 0.08 }); tone(880, 0.26, { type: 'triangle', gain: 0.07, delay: 0.2 }); },
+  stamp: () => { noiseBurst(0.06, { gain: 0.15, freq: 700, delay: 0.05 }); },
   turned: () => { tone(880, 0.22, { type: 'triangle', gain: 0.11 }); tone(1175, 0.3, { type: 'triangle', gain: 0.1, delay: 0.12 }); },
   win: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.55, { type: 'triangle', gain: 0.14, delay: i * 0.14 })); tone(1568, 0.9, { gain: 0.08, delay: 0.6 }); },
   lose: () => { tone(330, 0.5, { type: 'triangle', gain: 0.13, slide: -70 }); tone(247, 0.8, { type: 'triangle', gain: 0.12, slide: -50, delay: 0.3 }); },
   whistle: () => { tone(740, 0.5, { type: 'sine', gain: 0.07 }); tone(932, 0.5, { type: 'sine', gain: 0.05, delay: 0.03 }); },
 };
+let musicLift = 0; // berthed trains add a layer each (M3)
 function startMusic() {
   if (musicTimer || !save.settings.music) return;
   const chords = [[220, 261.6, 329.6], [174.6, 220, 261.6], [196, 246.9, 293.7], [164.8, 220, 261.6]];
@@ -84,6 +99,13 @@ function startMusic() {
     const chord = chords[step % chords.length]; step++;
     chord.forEach((f) => tone(f, 3.6, { type: 'triangle', gain: 0.028 }));
     tone(chord[0] / 2, 3.6, { type: 'sine', gain: 0.04 });
+    // The station band lifts as trains berth: arpeggio, then a
+    // melody line, then a platform bell over the top.
+    if (musicLift >= 1) chord.forEach((f, i) =>
+      tone(f * 2, 0.9, { type: 'sine', gain: 0.032, delay: 0.55 + i * 0.55 }));
+    if (musicLift >= 2) tone([523.3, 587.3, 659.3, 784][step % 4], 1.4,
+      { type: 'triangle', gain: 0.05, delay: 1.7 });
+    if (musicLift >= 3) tone(1568, 1.1, { type: 'sine', gain: 0.03, delay: 2.55 });
   };
   playChord();
   musicTimer = setInterval(playChord, 3400);
@@ -107,30 +129,34 @@ const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerH
 const camTarget = new THREE.Vector3(0, 0, 0);
 let camDist = 30; let camHeight = 17;
 
-// Dusk sky dome: indigo overhead, amber at the horizon where the sun set.
+// Dusk sky dome: indigo overhead, amber at the horizon where the sun
+// set. Uniforms so the dusk can deepen as the timetable burns (M3).
+const skyUniforms = {
+  top: { value: new THREE.Color(0.13, 0.16, 0.30) },
+  mid: { value: new THREE.Color(0.42, 0.33, 0.42) },
+  hor: { value: new THREE.Color(0.98, 0.62, 0.34) },
+};
+let skySun; let skyGlow;
 {
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: {},
+    uniforms: skyUniforms,
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `varying vec3 vP;
+    fragmentShader: `varying vec3 vP; uniform vec3 top; uniform vec3 mid; uniform vec3 hor;
       void main(){
         float h = normalize(vP).y;
-        vec3 top = vec3(0.13,0.16,0.30);
-        vec3 mid = vec3(0.42,0.33,0.42);
-        vec3 hor = vec3(0.98,0.62,0.34);
         vec3 c = h > 0.22 ? mix(mid, top, smoothstep(0.22,0.75,h))
                           : mix(hor, mid, smoothstep(-0.04,0.22,h));
         gl_FragColor = vec4(c,1.0);
       }`,
   });
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(160, 24, 16), skyMat));
-  const sun = new THREE.Mesh(new THREE.CircleGeometry(6, 32),
+  skySun = new THREE.Mesh(new THREE.CircleGeometry(6, 32),
     new THREE.MeshBasicMaterial({ color: 0xffc98a, fog: false, transparent: true, opacity: 0.9 }));
-  sun.position.set(-95, 13, -105); sun.lookAt(0, 4, 0); scene.add(sun);
-  const glow = new THREE.Mesh(new THREE.CircleGeometry(15, 32),
+  skySun.position.set(-95, 13, -105); skySun.lookAt(0, 4, 0); scene.add(skySun);
+  skyGlow = new THREE.Mesh(new THREE.CircleGeometry(15, 32),
     new THREE.MeshBasicMaterial({ color: 0xff9a52, fog: false, transparent: true, opacity: 0.28 }));
-  glow.position.copy(sun.position).multiplyScalar(1.01); glow.lookAt(0, 4, 0); scene.add(glow);
+  skyGlow.position.copy(skySun.position).multiplyScalar(1.01); skyGlow.lookAt(0, 4, 0); scene.add(skyGlow);
 }
 
 const hemi = new THREE.HemisphereLight(0x93a5cf, 0x554a38, 1.0);
@@ -147,6 +173,39 @@ const fill = new THREE.DirectionalLight(0x7d8fc0, 0.5);
 fill.position.set(20, 24, 22); scene.add(fill);
 const lampLight = new THREE.PointLight(0xffb45e, 30, 26, 1.8);
 lampLight.position.set(0, 4.2, 0); scene.add(lampLight);
+let lampBase = 28; // flickers around this; rises as dusk deepens
+
+// Dusk deepening (M3): the timetable is the clock. turn/budget maps
+// to a dusk fraction; sun sinks and cools, fog and sky darken, and
+// the lamps take over. Pure presentation — never gameplay.
+let duskTarget = 0.1; let duskNow = 0.1;
+const DUSK_A = { top: new THREE.Color(0.13, 0.16, 0.30), mid: new THREE.Color(0.42, 0.33, 0.42),
+  hor: new THREE.Color(0.98, 0.62, 0.34), fog: new THREE.Color(0x3a3f5c),
+  sun: new THREE.Color(0xffb877), hemi: new THREE.Color(0x93a5cf) };
+const DUSK_B = { top: new THREE.Color(0.04, 0.06, 0.16), mid: new THREE.Color(0.16, 0.15, 0.30),
+  hor: new THREE.Color(0.55, 0.28, 0.24), fog: new THREE.Color(0x1c2036),
+  sun: new THREE.Color(0xe07a4a), hemi: new THREE.Color(0x5d6ea8) };
+function applyDusk(t) {
+  skyUniforms.top.value.copy(DUSK_A.top).lerp(DUSK_B.top, t);
+  skyUniforms.mid.value.copy(DUSK_A.mid).lerp(DUSK_B.mid, t);
+  skyUniforms.hor.value.copy(DUSK_A.hor).lerp(DUSK_B.hor, t);
+  scene.fog.color.copy(DUSK_A.fog).lerp(DUSK_B.fog, t);
+  sunLight.color.copy(DUSK_A.sun).lerp(DUSK_B.sun, t);
+  sunLight.intensity = lerp(2.1, 0.85, t);
+  hemi.color.copy(DUSK_A.hemi).lerp(DUSK_B.hemi, t);
+  hemi.intensity = lerp(1.0, 0.72, t);
+  fill.intensity = lerp(0.5, 0.4, t);
+  lampBase = lerp(27, 52, t);
+  renderer.toneMappingExposure = lerp(1.22, 1.14, t);
+  skySun.position.y = lerp(13, 2.5, t);
+  skySun.material.opacity = lerp(0.9, 0.35, t);
+  skyGlow.position.y = skySun.position.y * 1.01;
+  skyGlow.material.opacity = lerp(0.28, 0.12, t);
+  if (typeof MAT !== 'undefined') {
+    MAT.lampGlass.emissiveIntensity = lerp(2.0, 3.2, t);
+    MAT.windowWarm.emissiveIntensity = lerp(1.3, 2.4, t);
+  }
+}
 
 // ---------------- materials / textures ----------------
 function canvasTexture(w, h, draw) {
@@ -322,8 +381,10 @@ function lampPost() {
   const g = new THREE.Group();
   g.add(cyl(0.06, 0.09, 2.7, MAT.ironDark, 0, 1.35, 0, 8));
   g.add(box(0.34, 0.44, 0.34, MAT.ironDark, 0, 2.85, 0));
-  const glass = box(0.24, 0.32, 0.24, MAT.lampGlass, 0, 2.85, 0);
+  const glassMat = MAT.lampGlass.clone();
+  const glass = box(0.24, 0.32, 0.24, glassMat, 0, 2.85, 0);
   glass.castShadow = false; g.add(glass);
+  g.userData.glassMat = glassMat;
   g.add(cyl(0.02, 0.3, 0.24, MAT.ironDark, 0, 3.18, 0, 4));
   return g;
 }
@@ -410,7 +471,8 @@ function buildTrain(def) {
     buf.rotation.z = Math.PI / 2; loco.add(buf);
   });
   const headlamp = box(0.2, 0.26, 0.26, MAT.ironDark, 1.5, 1.18, 0); loco.add(headlamp);
-  const lampFace = box(0.05, 0.18, 0.18, MAT.lampGlass, 1.62, 1.18, 0);
+  const lampMat = MAT.lampGlass.clone();
+  const lampFace = box(0.05, 0.18, 0.18, lampMat, 1.62, 1.18, 0);
   lampFace.castShadow = false; loco.add(lampFace);
   const wheels = [];
   [[0.95, 0.34], [0.25, 0.34], [-0.55, 0.42]].forEach(([x, r]) => {
@@ -461,7 +523,7 @@ function buildTrain(def) {
   }));
   wagon.position.x = -2.05;
   g.add(wagon);
-  g.userData = { trainId: def.id, wheels, chimney: new THREE.Vector3(1.77, 1.95, 0) };
+  g.userData = { trainId: def.id, wheels, lampMat, chimney: new THREE.Vector3(1.77, 1.95, 0) };
   g.traverse((o) => { o.userData.trainId = def.id; });
   return g;
 }
@@ -523,8 +585,8 @@ function updateSteam(dt) {
     const t = 1 - p.life / p.maxLife;
     p.sp.position.addScaledVector(p.vel, dt);
     p.vel.y += dt * 0.5; p.vel.x -= dt * 0.35;
-    p.sp.scale.setScalar(0.55 + t * 1.9);
-    p.sp.material.opacity = 0.62 * Math.sin(Math.min(1, t * 1.15) * Math.PI);
+    p.sp.scale.setScalar(0.5 + t * 1.35);
+    p.sp.material.opacity = 0.5 * Math.sin(Math.min(1, t * 1.15) * Math.PI);
   }
 }
 
@@ -533,7 +595,10 @@ let yardGroup = null;
 let trainMeshes = new Map(); // id -> {group, from, to, t, heading}
 let semaphoreMeshes = []; // per lever
 let leverStandMeshes = [];
+let discMeshes = []; // points discs, pointer aims down the standing route
+let destLampMats = new Map(); // node id -> platform lamp material
 let ringMesh = null;
+let markerMesh = null; // brass chevron over the selected train
 
 function edgeTransform(a, b) {
   const dx = b.x - a.x; const dz = b.z - a.z;
@@ -543,6 +608,7 @@ function buildYard(level) {
   if (yardGroup) { scene.remove(yardGroup); }
   yardGroup = new THREE.Group();
   trainMeshes = new Map(); semaphoreMeshes = []; leverStandMeshes = [];
+  discMeshes = []; destLampMats = new Map();
   const nodes = level.nodes;
   const xs = Object.values(nodes).map((n) => n.x);
   const zs = Object.values(nodes).map((n) => n.z);
@@ -599,6 +665,7 @@ function buildYard(level) {
       yardGroup.add(sign);
       const lamp = lampPost(); lamp.position.set(node.x + 2.1, 0, node.z + 1.5);
       yardGroup.add(lamp);
+      destLampMats.set(id, lamp.userData.glassMat);
       if (node.kind === 'buffer') {
         const buf = bufferStop();
         buf.position.set(node.x + 1.15, 0.1, node.z);
@@ -614,16 +681,22 @@ function buildYard(level) {
       // Ground lever stand beside the points.
       const stand = new THREE.Group();
       stand.add(box(0.85, 0.3, 0.5, MAT.timberDark, 0, 0.15, 0));
-      const leverArm = box(0.09, 1.05, 0.09, MAT.ironDark, 0, 0.75, 0);
-      leverArm.rotation.z = -0.5; stand.add(leverArm);
+      const pivot = new THREE.Group(); pivot.position.set(0, 0.3, 0);
+      pivot.add(box(0.09, 1.05, 0.09, MAT.ironDark, 0, 0.48, 0));
       const knob = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), MAT.signalRed);
-      knob.position.set(0.26, 1.24, 0); knob.castShadow = true; stand.add(knob);
+      knob.position.set(0, 1.02, 0); knob.castShadow = true; pivot.add(knob);
+      pivot.rotation.z = -0.55; stand.add(pivot);
+      stand.userData.pivot = pivot; stand.userData.targetTilt = -0.55;
       stand.position.set(node.x - 0.5, 0, node.z - 1.3);
       stand.traverse((o) => { o.userData.pointsLever = li; });
       yardGroup.add(stand); leverStandMeshes[li] = stand;
-      // Points blades + route disc at the junction throat.
+      // Points disc at the junction throat; its red pointer aims
+      // down the route the points currently stand for (state, not
+      // advice — the same fact the lever frame prints).
       const disc = cyl(0.34, 0.34, 0.1, MAT.brass, node.x, 0.16, node.z, 18);
-      yardGroup.add(disc);
+      disc.add(box(0.55, 0.07, 0.13, MAT.signalRed, 0.2, 0.08, 0));
+      disc.userData.targetRot = 0;
+      yardGroup.add(disc); discMeshes[li] = disc;
     }
   }
 
@@ -632,7 +705,7 @@ function buildYard(level) {
   station.position.set(cx + 1.5, 0, minZ - 5.4);
   yardGroup.add(station);
   const boxBuilding = signalBoxBuilding();
-  boxBuilding.position.set(minX + 0.6, 0, maxZ + 2.6);
+  boxBuilding.position.set(minX - 3.4, 0, maxZ + 3.2);
   yardGroup.add(boxBuilding);
   lampLight.position.set(cx, 4.4, cz + 2);
   // Crates, barrels, coal pile: a worked yard, not an empty board.
@@ -656,10 +729,18 @@ function buildYard(level) {
   yardGroup.add(box(maxX - minX + 6.5, 0.09, 0.06, MAT.timber, cx, 0.38, minZ - 3.1));
 
   // Selection ring.
-  ringMesh = new THREE.Mesh(new THREE.RingGeometry(1.55, 1.78, 40),
-    new THREE.MeshBasicMaterial({ color: 0xe8bc62, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
+  ringMesh = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.76, 40),
+    new THREE.MeshBasicMaterial({ color: 0xe8bc62, transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
   ringMesh.rotation.x = -Math.PI / 2; ringMesh.position.y = 0.3;
   yardGroup.add(ringMesh);
+  // Brass chevron bobbing over the selected train — a ring alone
+  // read as a junction disc (M2 playtest note).
+  markerMesh = new THREE.Group();
+  const chev = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.72, 4),
+    new THREE.MeshStandardMaterial({ color: 0xe8bc62, emissive: 0x9a6a1e, emissiveIntensity: 0.7, roughness: 0.35, metalness: 0.6 }));
+  chev.rotation.x = Math.PI; chev.rotation.y = Math.PI / 4; chev.castShadow = true;
+  markerMesh.add(chev);
+  yardGroup.add(markerMesh);
 
   // Trains at their start blocks, facing their first road.
   for (const def of level.trains) {
@@ -714,8 +795,9 @@ function showScreen(name) {
   $('controls-line').classList.toggle('hidden', name !== 'playing');
   if (name === 'menu') buildYardCards();
 }
-function toast(text, ms = 2600) {
+function toast(text, ms = 2600, kind = 'info') {
   $('toast-text').textContent = text;
+  $('toast').dataset.kind = kind;
   $('toast').classList.add('on');
   $('sr-status').textContent = text;
   clearTimeout(toastTimer);
@@ -727,10 +809,10 @@ function intro(text) {
   clearTimeout(introTimer);
   introTimer = setTimeout(() => $('intro').classList.remove('on'), 2100);
 }
-function pop(text, worldPos, color) {
+function pop(text, worldPos, color, cls = '') {
   const v = worldPos.clone().project(camera);
   const el = document.createElement('div');
-  el.className = 'pop'; el.textContent = text;
+  el.className = 'pop' + (cls ? ' ' + cls : ''); el.textContent = text;
   if (color) el.style.color = color;
   el.style.left = ((v.x * 0.5 + 0.5) * window.innerWidth) + 'px';
   el.style.top = ((-v.y * 0.5 + 0.5) * window.innerHeight) + 'px';
@@ -745,6 +827,35 @@ function flash(deny = false) {
   setTimeout(() => f.classList.remove('on'), 70);
 }
 function shake(amount) { if (save.settings.shake) trauma = Math.min(1, trauma + amount); }
+
+// Feedback tiers (M3): every event fires a bundle sized to its tier
+// within ~100ms — sound + world motion + UI pulse, flash/shake only
+// where the tier calls for it. Counts are exposed on the debug hook
+// so the render check can assert no event is dead.
+const FEEDBACK_TIERS = { flip: 'small', signal: 'small', advance: 'small',
+  danger: 'small', select: 'small', denied: 'medium', turned: 'medium',
+  couple: 'medium', restart: 'medium', start: 'medium', berth: 'large',
+  deliver: 'large', won: 'large', lost: 'large' };
+const feedbackCounts = {};
+let lastFeedback = null;
+function noteFeedback(type) {
+  feedbackCounts[type] = (feedbackCounts[type] || 0) + 1;
+  lastFeedback = { type, tier: FEEDBACK_TIERS[type] || 'small', turn: state.turn };
+}
+function pulse(el, cls = 'pulse') {
+  if (!el) return;
+  el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+}
+function denialKind(text) {
+  if (/Buffer stops/.test(text)) return 'buffer';
+  if (/Signal at danger|already off/.test(text)) return 'danger';
+  if (/occupied|Head-on|fouls/.test(text)) return 'occupied';
+  if (/Points cannot/.test(text)) return 'points';
+  if (/already berthed/.test(text)) return 'berthed';
+  if (/sealed/.test(text)) return 'sealed';
+  return 'info';
+}
+let scoreShown = 0; let scoreTarget = 0;
 
 function buildYardCards() {
   const wrap = $('yard-cards');
@@ -764,15 +875,21 @@ function buildYardCards() {
   $('btn-mute').textContent = save.muted ? 'Sound: off' : 'Sound: on';
 }
 
-function startLevel(id) {
+function startLevel(id, { restart = false } = {}) {
   level = LEVELS.find((l) => l.id === id) || LEVELS[0];
   state = createGame(level);
   selectedTrain = level.trains[0].id;
+  scoreShown = 0; scoreTarget = 0;
   buildYard(level);
   buildRegister(); buildFrame(); updateHud();
+  duskNow = duskTarget; // a fresh timetable starts at the same dusk
   showScreen('playing');
   intro(`Yard ${level.id} — ${level.name}`);
-  ensureAudio(); startMusic(); sfx.whistle();
+  ensureAudio(); startMusic();
+  if (restart) {
+    noteFeedback('restart'); sfx.restart(); flash();
+    toast('Yard reset — a fresh timetable.', 1600);
+  } else { noteFeedback('start'); sfx.whistle(); }
   const first = trainMeshes.get(selectedTrain);
   if (first) puff(chimneyWorld(first), 9);
 }
@@ -830,15 +947,32 @@ function updateHud() {
   $('hud-clock').textContent = `◷ ${left}`;
   $('hud-clock').classList.toggle('low', left <= 3 && state.status === 'playing');
   $('hud-turns').textContent = `Turn ${state.turn} / ${level.budget} · par ${level.par}`;
-  $('hud-berthed').textContent = `Berthed ${berthedCount(state)}/${level.trains.length}`;
-  $('hud-score').textContent = `${scoreFor(level, state)} pts`;
+  const pips = state.trains.map((t) => (t.berthed ? '●' : '○')).join('');
+  $('hud-berthed').textContent = `Berthed ${pips} ${berthedCount(state)}/${level.trains.length}`;
+  scoreTarget = scoreFor(level, state);
   $('hud-clock-bar').style.width = `${(left / level.budget) * 100}%`;
+  // Par marker on the timetable bar: where the bar stands when par
+  // turns have burned — state, not advice.
+  $('hud-par-marker').style.left = `${((level.budget - level.par) / level.budget) * 100}%`;
+  musicLift = berthedCount(state);
+  duskTarget = state.status === 'lost' ? 1
+    : 0.05 + 0.78 * clamp(state.turn / level.budget, 0, 1);
+  $('vignette').classList.toggle('late', left <= 3 && state.status === 'playing');
   // Register rows.
   for (const def of level.trains) {
     const row = $(`register-${def.id}`);
     if (!row) continue;
     const t = state.trains.find((x) => x.id === def.id);
     row.classList.toggle('berthed', t.berthed);
+    row.classList.toggle('selected', def.id === selectedTrain);
+    // Lamp states: a berthed engine's headlamp and its platform
+    // lamp burn bright; on the road they sit at working glow.
+    const tm = trainMeshes.get(def.id);
+    if (tm && tm.group.userData.lampMat) {
+      tm.group.userData.lampMat.emissiveIntensity = t.berthed ? 3.8 : 1.7;
+    }
+    const destLamp = destLampMats.get(def.dest);
+    if (destLamp) destLamp.emissiveIntensity = t.berthed ? 4.2 : 2.0;
     row.querySelector('.train-state').textContent = t.berthed ? 'berthed ✓' : 'on the road';
     row.querySelector('.advance-btn').disabled = t.berthed || state.status !== 'playing';
   }
@@ -859,30 +993,74 @@ function updateHud() {
     sem.userData.lampDot.material.color.set(state.signals[i] ? 0x51e07a : 0xff5040);
     sem.userData.lampDot.material.emissive.set(state.signals[i] ? 0x1fae4e : 0xd92c1c);
   });
+  // Ground lever stands tilt with the points; disc pointers aim
+  // down the standing route.
+  leverStandMeshes.forEach((stand, i) => {
+    if (!stand) return;
+    const n = level.routes[level.levers[i].node].length;
+    stand.userData.targetTilt = n > 1 ? -0.55 + (state.points[i] / (n - 1)) * 1.1 : 0;
+  });
+  discMeshes.forEach((disc, i) => {
+    if (!disc) return;
+    const node = level.nodes[level.levers[i].node];
+    const out = level.nodes[level.next[level.levers[i].node][state.points[i]]];
+    disc.userData.targetRot = -Math.atan2(out.z - node.z, out.x - node.x);
+  });
 }
 
 // ---------------- actions + feedback ----------------
+function frameBtn(lever, kind) {
+  const group = document.querySelectorAll('#frame-levers .lever-group')[lever];
+  return group ? group.querySelector(kind === 'flip' ? '.points-btn' : '.signal-btn') : null;
+}
 function doAction(action) {
   if (screen !== 'playing') return { ok: false };
   ensureAudio();
+  const prevSignals = [...state.signals];
   const result = applyAction(level, state, action);
   if (!result.ok) {
-    toast(result.denial, 4200); // denials must stay readable — never silent
-    sfx.denied(); shake(0.16); flash(true);
+    const kind = denialKind(result.denial);
+    noteFeedback('denied');
+    toast(result.denial, 4200, kind); // denials must stay readable — never silent
+    sfx.denied(kind); shake(kind === 'buffer' ? 0.3 : 0.16); flash(true);
+    // The refused control itself flinches, so the eye lands on it.
+    if (action.type === 'flip' || action.type === 'signal') {
+      pulse(frameBtn(action.lever, action.type), 'denied-shake');
+    } else if (action.type === 'advance') {
+      pulse($(`register-${action.train}`), 'denied-shake');
+    }
     updateHud();
     return result;
   }
   state = result.state;
   for (const ev of result.events) {
+    noteFeedback(ev.type);
     if (ev.type === 'flip') {
-      sfx.lever();
+      sfx.lever(); shake(0.05);
+      pulse(frameBtn(ev.lever, 'flip'));
+      const node = level.nodes[level.levers[ev.lever].node];
+      pop(`→ ${ev.route}`, new THREE.Vector3(node.x, 2.3, node.z), '#f7efdb', 'pop-small');
       const stand = leverStandMeshes[ev.lever];
-      if (stand) stand.rotation.y += 0.0; // arm tween handled in loop via userData
-      toast(`Points set for ${ev.route}.`, 1500);
+      if (stand) puff(stand.position.clone().add(new THREE.Vector3(0, 0.5, 0)), 3, 0.5);
+      if (prevSignals[ev.lever]) {
+        // Interlocking made audible: the clear signal drops.
+        noteFeedback('danger'); sfx.danger();
+        const sem = semaphoreMeshes[ev.lever];
+        if (sem) pop('Danger ●', sem.position.clone().add(new THREE.Vector3(0, 3.5, 0)), '#ff9a7a', 'pop-small');
+        toast(`Points set for ${ev.route} — signal back to danger.`, 1900, 'danger');
+      } else {
+        toast(`Points set for ${ev.route}.`, 1500);
+      }
     } else if (ev.type === 'signal') {
       sfx.signal();
+      pulse(frameBtn(ev.lever, 'signal'));
+      const sem = semaphoreMeshes[ev.lever];
+      if (sem) {
+        sem.userData.lampPulse = 1;
+        pop('Clear ●', sem.position.clone().add(new THREE.Vector3(0, 3.5, 0)), '#8fe3a8', 'pop-small');
+      }
     } else if (ev.type === 'advance') {
-      sfx.chuff();
+      sfx.chuff(); sfx.clank();
       const tm = trainMeshes.get(ev.train);
       const from = level.nodes[ev.from]; const to = level.nodes[ev.to];
       tm.fromPos.copy(tm.group.position);
@@ -895,21 +1073,38 @@ function doAction(action) {
       tm.t = 0;
       puff(chimneyWorld(tm), 8);
       selectedTrain = ev.train;
+      pulse($(`register-${ev.train}`));
+      // The signal returns to danger behind the departing train.
+      const leftLever = level.levers.findIndex((l) => l.node === ev.from);
+      if (leftLever >= 0) {
+        noteFeedback('danger'); sfx.danger();
+        const sem = semaphoreMeshes[leftLever];
+        if (sem) pop('Danger ●', sem.position.clone().add(new THREE.Vector3(0, 3.5, 0)), '#ff9a7a', 'pop-small');
+      }
     } else if (ev.type === 'berth') {
-      sfx.berth(); flash(); shake(0.12);
+      sfx.berth(); sfx.stamp(); flash(); shake(0.12);
       const tm = trainMeshes.get(ev.train);
       const def = level.trains.find((t) => t.id === ev.train);
       pop(`+300 · ${def.name} berthed!`, tm.group.position.clone().add(new THREE.Vector3(0, 2.6, 0)));
       puff(chimneyWorld(tm), 14, 0.6);
+      pulse($('hud-berthed')); pulse($(`register-${ev.train}`), 'stamp');
     } else if (ev.type === 'turned') {
       sfx.turned();
       const def = level.trains.find((t) => t.id === ev.train);
+      const tm = trainMeshes.get(ev.train);
+      if (tm) pop('Turned ✓', tm.group.position.clone().add(new THREE.Vector3(0, 2.6, 0)), '#e8bc62');
       toast(`The ${def.name} is turned — now draw it into its berth.`, 2400);
     } else if (ev.type === 'couple' || ev.type === 'deliver') {
       sfx.berth();
+      const tm = trainMeshes.get(ev.train);
+      if (tm) pop(ev.type === 'couple' ? 'Coupled ✦' : '+150 · Delivered ✦',
+        tm.group.position.clone().add(new THREE.Vector3(0, 2.6, 0)), '#e8bc62');
     }
   }
   updateHud();
+  pulse($('hud-clock'));
+  const left = level.budget - state.turn;
+  if (state.status === 'playing' && left <= 3 && left > 0) sfx.clockWarn();
   if (state.status === 'won') setTimeout(onWin, 650);
   else if (state.status === 'lost') setTimeout(onLose, 650);
   return result;
@@ -930,7 +1125,7 @@ function onWin() {
   $('complete-score').textContent = `${score} pts · best ${save.best[level.id].score} pts`;
   $('btn-next').textContent = 'Next yard';
   $('btn-next').classList.toggle('hidden', level.id >= LEVELS.length);
-  sfx.win(); sfx.whistle();
+  sfx.win(); sfx.whistle(); flash();
   for (const tm of trainMeshes.values()) puff(chimneyWorld(tm), 12, 0.7);
   showScreen('complete');
   $(level.id < LEVELS.length ? 'btn-next' : 'btn-replay').focus();
@@ -943,6 +1138,7 @@ function onLose() {
     'The yard resets with the next roster — work it fresh.';
   $('gameover-score').textContent = `${scoreFor(level, state)} pts`;
   sfx.lose(); shake(0.3);
+  duskTarget = 1; // night falls on the missed timetable
   showScreen('gameover');
   $('btn-retry').focus();
 }
@@ -979,7 +1175,7 @@ window.addEventListener('keydown', (ev) => {
   else if (key === 'e' && level.levers[2]) doAction({ type: 'flip', lever: 2 });
   else if (key === 's' && level.levers[1]) doAction({ type: 'signal', lever: 1 });
   else if (key === 'd' && level.levers[2]) doAction({ type: 'signal', lever: 2 });
-  else if (key === 'r') startLevel(level.id);
+  else if (key === 'r') startLevel(level.id, { restart: true });
   else if (key >= '1' && key <= '3') {
     const def = level.trains[Number(key) - 1];
     if (def) { selectedTrain = def.id; doAction({ type: 'advance', train: def.id }); }
@@ -988,7 +1184,7 @@ window.addEventListener('keydown', (ev) => {
     const ids = level.trains.map((t) => t.id);
     const dir = key === 'arrowleft' ? -1 : 1;
     selectedTrain = ids[(ids.indexOf(selectedTrain) + dir + ids.length) % ids.length];
-    sfx.tick();
+    noteFeedback('select'); sfx.tick(); updateHud();
   } else if (key === 'enter' || key === ' ') {
     if (document.activeElement && document.activeElement.tagName === 'BUTTON' &&
         document.activeElement.closest('#frame, #register')) return; // let the button fire
@@ -1019,17 +1215,18 @@ wire('btn-mute', toggleMute);
 wire('btn-mute-hud', toggleMute);
 wire('btn-pause', () => { if (screen === 'playing') { showScreen('paused'); $('btn-resume').focus(); } });
 wire('btn-resume', () => showScreen('playing'));
-wire('btn-restart-pause', () => startLevel(level.id));
-wire('btn-quit-pause', () => { buildYard(LEVELS[0]); level = LEVELS[0]; state = createGame(level); showScreen('menu'); });
+wire('btn-restart-pause', () => startLevel(level.id, { restart: true }));
+wire('btn-quit-pause', () => { buildYard(LEVELS[0]); level = LEVELS[0]; state = createGame(level); duskTarget = 0.1; updateHud(); showScreen('menu'); });
 wire('btn-next', () => { if (level.id < LEVELS.length) startLevel(level.id + 1); else showScreen('menu'); });
-wire('btn-replay', () => startLevel(level.id));
-wire('btn-menu-complete', () => showScreen('menu'));
-wire('btn-retry', () => startLevel(level.id));
-wire('btn-menu-gameover', () => showScreen('menu'));
+wire('btn-replay', () => startLevel(level.id, { restart: true }));
+wire('btn-menu-complete', () => { duskTarget = 0.1; showScreen('menu'); });
+wire('btn-retry', () => startLevel(level.id, { restart: true }));
+wire('btn-menu-gameover', () => { duskTarget = 0.1; showScreen('menu'); });
 for (const chip of ['chip-coal', 'chip-express', 'chip-coupling']) {
   wire(chip, () => {
-    sfx.denied();
-    toast('That page of the register is sealed for tonight — later yards will open it.', 2400);
+    noteFeedback('denied');
+    sfx.denied('sealed');
+    toast('That page of the register is sealed for tonight — later yards will open it.', 2400, 'sealed');
   });
 }
 // Settings toggles.
@@ -1069,7 +1266,8 @@ const clock = new THREE.Clock();
 let elapsed = 0; let idlePuffAt = 0;
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = clock.getDelta();
+  const dt = Math.min(rawDt, 0.05);
   elapsed += dt;
   // Camera: fixed dusk vantage + trauma shake (visual only).
   const portrait = window.innerWidth < window.innerHeight;
@@ -1087,7 +1285,19 @@ function animate() {
     cloud.position.x += dt * 0.45;
     if (cloud.position.x > 85) cloud.position.x = -85;
   }
-  lampLight.intensity = 28 + Math.sin(elapsed * 7.3) * 2.4 + Math.sin(elapsed * 13.7) * 1.4;
+  duskNow += (duskTarget - duskNow) * Math.min(1, rawDt * 1.6);
+  applyDusk(duskNow);
+  lampLight.intensity = lampBase + Math.sin(elapsed * 7.3) * 2.4 + Math.sin(elapsed * 13.7) * 1.4;
+  // Score counts up to its target instead of teleporting.
+  if (scoreShown !== scoreTarget) {
+    // Real elapsed time, not clamped dt: the count must land in
+    // under a second even when rendering is slow.
+    const step = Math.sign(scoreTarget - scoreShown) *
+      Math.max(1, Math.ceil(Math.abs(scoreTarget - scoreShown) * rawDt * 5));
+    scoreShown += Math.abs(step) > Math.abs(scoreTarget - scoreShown)
+      ? scoreTarget - scoreShown : step;
+    $('hud-score').textContent = `${scoreShown} pts`;
+  }
   // Trains tween between blocks, wheels turning, gentle bob.
   for (const tm of trainMeshes.values()) {
     if (tm.t < 1) {
@@ -1101,18 +1311,38 @@ function animate() {
     }
     tm.group.rotation.y = -tm.heading;
   }
-  // Idle steam wisps keep the menu yard alive.
+  // Idle steam wisps keep the menu yard alive; berthed engines
+  // simmer gently, engines on the road breathe harder.
   if (elapsed > idlePuffAt) {
     idlePuffAt = elapsed + 0.85;
     const tms = [...trainMeshes.values()];
-    if (tms.length) puff(chimneyWorld(tms[Math.floor(elapsed) % tms.length]), 2, 0.2);
+    if (tms.length) {
+      const tm = tms[Math.floor(elapsed) % tms.length];
+      const st = state.trains.find((t) => t.id === tm.def.id);
+      puff(chimneyWorld(tm), st && st.berthed ? 1 : 2, 0.2);
+    }
   }
-  // Semaphore arms ease to their state.
+  // Semaphore arms ease to their state; spectacle lamps pulse on clear.
   for (const sem of semaphoreMeshes) {
     if (!sem) continue;
     const pivot = sem.userData.armPivot;
     const target = sem.userData.targetArm ?? 0;
     pivot.rotation.z += (target - pivot.rotation.z) * Math.min(1, dt * 7);
+    sem.userData.lampPulse = Math.max(0, (sem.userData.lampPulse || 0) - dt * 2.2);
+    sem.userData.lampDot.scale.setScalar(1 + sem.userData.lampPulse * 1.6);
+  }
+  // Ground levers swing, points discs turn to the standing route.
+  for (const stand of leverStandMeshes) {
+    if (!stand) continue;
+    const pivot = stand.userData.pivot;
+    pivot.rotation.z += (stand.userData.targetTilt - pivot.rotation.z) * Math.min(1, dt * 8);
+  }
+  for (const disc of discMeshes) {
+    if (!disc) continue;
+    let diff = disc.userData.targetRot - disc.rotation.y;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    disc.rotation.y += diff * Math.min(1, dt * 8);
   }
   // Selection ring follows the selected train.
   const sel = trainMeshes.get(selectedTrain);
@@ -1121,7 +1351,14 @@ function animate() {
     ringMesh.position.set(sel.group.position.x, 0.3, sel.group.position.z);
     const pulse = 1 + Math.sin(elapsed * 4.2) * 0.06;
     ringMesh.scale.set(pulse, pulse, 1);
-  } else if (ringMesh) ringMesh.visible = false;
+    markerMesh.visible = true;
+    markerMesh.position.set(sel.group.position.x,
+      3.05 + Math.sin(elapsed * 3.1) * 0.16, sel.group.position.z);
+    markerMesh.rotation.y = elapsed * 1.4;
+  } else {
+    if (ringMesh) ringMesh.visible = false;
+    if (markerMesh) markerMesh.visible = false;
+  }
   updateSteam(dt);
   renderer.render(scene, camera);
 }
@@ -1151,6 +1388,12 @@ window.__signalbox = {
     routes: level.levers.map((l, i) => level.routes[l.node][state.points[i]]),
     trains: state.trains.map((t) => ({ id: t.id, at: t.at, berthed: t.berthed })),
     berthed: berthedCount(state),
+    selected: selectedTrain,
+    dusk: Number(duskNow.toFixed(3)),
+    duskTarget: Number(duskTarget.toFixed(3)),
+    musicLift,
+    feedback: { ...feedbackCounts },
+    lastFeedback,
     unlocked: save.unlocked,
   }),
   startLevel: (id) => startLevel(id),

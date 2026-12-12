@@ -36,7 +36,7 @@ are saved per yard.
 
 ![Working the evening timetable](docs/screenshots/gameplay-1280x720.png)
 
-## Yards (v0.2.0)
+## Yards (v0.3.0)
 
 Twelve hand-crafted yards, solver par strictly increasing from
 yard 3 (29 → 46):
@@ -80,6 +80,20 @@ coupling in order) that later yards will open, one at a time. Their
 seeds are already planted: coal stages that will run short, express
 timings that will bind, and wagons standing in the sidings of yards
 4, 7, 10, 11 and 12, waiting to be collected.
+
+## Feel of the box (v0.3.0)
+
+Every piece of work answers within a breath: the ground lever swings
+and the points disc turns to the standing route, the semaphore arm
+rises with a green spectacle pulse, a departing train drops its
+signal back to danger behind it, and refused work flinches on the
+very control you touched while the register names the reason —
+buffer stops thud lower than a signal at danger. The timetable bar
+carries a par marker and berthed pips; the score counts up; the
+station band gains a layer (arpeggio, melody, platform bell) for
+each train berthed. And the timetable is the clock: as turns burn,
+the sun sinks, the sky deepens from amber to indigo, and the lamps
+take over — a missed timetable ends in full night.
 
 ## Controls
 

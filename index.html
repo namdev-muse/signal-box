@@ -6,7 +6,7 @@
 <title>The Signal Box — a railway signalling puzzle</title>
 <meta name="description" content="The Signal Box: a 3D turn-based railway signalling puzzle. Work the lever frame at dusk — set the points, clear the signals, and berth the Mail, the Coal and the Passengers before the timetable runs out.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<link rel="stylesheet" href="style.css?v=0.2.0">
+<link rel="stylesheet" href="style.css?v=0.3.0">
 <script type="importmap">
 {
   "imports": {
@@ -32,7 +32,7 @@
     <button id="btn-mute-hud" class="icon-btn" type="button" aria-label="Toggle sound">♪</button>
     <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause game">II</button>
   </div>
-  <div class="hud-clock-track" aria-hidden="true"><span id="hud-clock-bar"></span></div>
+  <div class="hud-clock-track" aria-hidden="true"><span id="hud-clock-bar"></span><span id="hud-par-marker" title="Par"></span></div>
 </div>
 
 <!-- Train register: where every train is bound, and where it stands -->
@@ -144,6 +144,6 @@
   </div>
 </div>
 
-<script type="module" src="game.js?v=0.2.0"></script>
+<script type="module" src="game.js?v=0.3.0"></script>
 </body>
 </html>
