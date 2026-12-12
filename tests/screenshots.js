@@ -1,4 +1,4 @@
-// The Signal Box v0.1.0 — capture the README / scorecard evidence set
+// The Signal Box v0.2.0 — capture the README / scorecard evidence set
 // into docs/screenshots/: menu, active play at three sizes, yard 2
 // shared junction, yard 3 three trains, complete, game-over, and a
 // signal-clear motion pair.
@@ -73,6 +73,26 @@ async function snap(game, name) {
     }, acts3);
     await page.waitForTimeout(2200);
     await snap(game, 'yard3-timetable-1280x720.png');
+
+    // Yard 7: three frames in a row, mid-dispatch.
+    await game.goto('?level=7&unlock=1');
+    await page.waitForTimeout(700);
+    const acts7 = solveLevel(LEVELS[6]).actions.slice(0, 16);
+    await page.evaluate((acts) => {
+      for (const a of acts) window.__signalbox.act(a);
+    }, acts7);
+    await page.waitForTimeout(2200);
+    await snap(game, 'yard7-frames-1280x720.png');
+
+    // Yard 12: the finale yard, late-game state.
+    await game.goto('?level=12&unlock=1');
+    await page.waitForTimeout(700);
+    const acts12 = solveLevel(LEVELS[11]).actions.slice(0, 30);
+    await page.evaluate((acts) => {
+      for (const a of acts) window.__signalbox.act(a);
+    }, acts12);
+    await page.waitForTimeout(2200);
+    await snap(game, 'yard12-finale-1280x720.png');
 
     // Game over: timetable run out.
     await game.goto('?level=1&unlock=1');

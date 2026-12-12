@@ -1,4 +1,4 @@
-// The Signal Box v0.1.0 — headless render check: menu over the live
+// The Signal Box v0.2.0 — headless render check: menu over the live
 // dusk yard, screens, settings toggles, a full solver playthrough of
 // yard 1 through the public hooks at par, named denials, keyboard
 // play, pause/restart, timetable fail + retry, deep links,
@@ -16,11 +16,11 @@ try {
   await game.goto();
   let inf = await info();
   check('menu screen over live yard', inf.screen === 'menu', JSON.stringify(inf));
-  check('version is 0.1.0', inf.version === '0.1.0');
+  check('version is 0.2.0', inf.version === '0.2.0');
   const menuText = await page.locator('#screen-menu').innerText();
   check('menu title is THE SIGNAL BOX', /SIGNAL/.test(menuText) && /BOX/.test(menuText));
   check('no engine or version text on the menu', !/three\.js|0\.1\.0/i.test(menuText));
-  check('3 yard cards', await page.locator('.yard-card').count() === 3);
+  check('12 yard cards', await page.locator('.yard-card').count() === 12);
   check('primary action is Take the lever frame',
     /Take the lever frame/.test(await page.locator('#btn-play').innerText()));
   check('menu fits 720p without scrolling',
@@ -30,7 +30,7 @@ try {
         el.getBoundingClientRect().bottom <= window.innerHeight;
     }));
   check('later yards sealed before unlock',
-    await page.locator('.yard-card:disabled').count() === 2);
+    await page.locator('.yard-card:disabled').count() === 11);
 
   // How / settings screens + toggles.
   await page.click('#btn-how');
@@ -164,10 +164,36 @@ try {
   inf = await info();
   check('deep link ?level=3 starts yard 3 with 3 trains, 2 levers',
     inf.levelId === 3 && inf.trains.length === 3 && inf.points.length === 2);
-  check('?unlock=1 unlocks all yards', inf.unlocked === 3);
+  check('?unlock=1 unlocks all yards', inf.unlocked === 12);
   const frame3 = await page.locator('#frame').innerText();
   check('yard 3 frame shows both levers standing for the Main',
     (frame3.match(/Main/g) || []).length >= 2, frame3);
+
+  // Yard 12 deep link: three frames, E/D keys work the third.
+  await game.goto('?level=12&unlock=1');
+  inf = await info();
+  check('deep link ?level=12 starts the finale yard, 3 levers',
+    inf.levelId === 12 && inf.points.length === 3 && inf.trains.length === 3);
+  check('yard 12 frame shows all three levers',
+    await page.locator('#frame-levers .lever-group').count() === 3);
+  check('three lever frames sit in one row at 1280x720',
+    await page.evaluate(() => {
+      const tops = [...document.querySelectorAll('#frame-levers .lever-group')]
+        .map((el) => el.offsetTop);
+      return tops.every((t) => t === tops[0]);
+    }));
+  const frame12 = await page.locator('#frame').innerText();
+  check('third frame keys are E (points) and D (signal)',
+    /E/.test(frame12) && /D/.test(frame12), frame12);
+  await page.keyboard.press('e');
+  await page.waitForTimeout(250);
+  inf = await info();
+  check('E flips lever 3 (East Main -> Mail Platform)',
+    inf.turn === 1 && inf.routes[2] === 'Mail Platform', JSON.stringify(inf.routes));
+  await page.keyboard.press('d');
+  await page.waitForTimeout(250);
+  inf = await info();
+  check('D clears lever 3 signal', inf.turn === 2 && inf.signals[2] === true);
 
   check('zero console/page errors', game.errors.length === 0, game.errors.join(' | '));
 } finally {

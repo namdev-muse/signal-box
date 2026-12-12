@@ -1,4 +1,4 @@
-// The Signal Box v0.1.0 — smoke tests for the pure sim: level shape,
+// The Signal Box v0.2.0 — smoke tests for the pure sim: level shape,
 // lever/signal/advance rules, every named denial, win/lose/score/rank,
 // and the M4 depth systems (coal caps, express deadline, coupling)
 // defined in physics.js but locked in the UI until M4.
@@ -14,8 +14,8 @@ function check(name, cond, extra) {
   else { failed++; console.error('  FAIL ' + name + (extra !== undefined ? ' — ' + extra : '')); }
 }
 console.log('smoke: The Signal Box ' + VERSION);
-check('version is 0.1.0', VERSION === '0.1.0');
-check('3 yards at M1', LEVELS.length === 3);
+check('version is 0.2.0', VERSION === '0.2.0');
+check('12 yards at M2', LEVELS.length === 12);
 
 // ---- level shape ----
 for (const level of LEVELS) {
@@ -32,6 +32,49 @@ for (const level of LEVELS) {
   const solved = solveLevel(level);
   check(`Y${level.id}: solver certifies par ${level.par} within budget ${level.budget}`,
     solved && solved.par === level.par, solved && `solver par ${solved.par}`);
+}
+
+// M2 difficulty curve: solver par strictly increasing from yard 3
+// (yards 1–2 are the teaching pair), budgets par+1..par+3.
+check('par strictly increasing from yard 3',
+  LEVELS.slice(2).every((lv, i, arr) => i === 0 || lv.par > arr[i - 1].par),
+  LEVELS.map((lv) => lv.par).join('/'));
+check('every yard has its own name and identity',
+  new Set(LEVELS.map((lv) => lv.name)).size === 12 &&
+  LEVELS.every((lv) => lv.blurb && lv.hint && lv.creature));
+check('budgets sit at par+1..par+3 (tight, random cannot flail in)',
+  LEVELS.every((lv) => lv.budget - lv.par >= 1 && lv.budget - lv.par <= 3));
+// M2 seeds of the M4 systems: present on the late yards, feasible
+// against the solver route (coal stage covers its train's advances,
+// express timing is inside the timetable, wagon stands in a siding
+// bound for its train's destination) — recorded, not yet enforced.
+for (const level of LEVELS.slice(3)) {
+  check(`Y${level.id}: carries at least one M4 seed`, !!level.seeds &&
+    (level.seeds.coal || level.seeds.express || level.seeds.wagon));
+}
+for (const level of LEVELS) {
+  if (!level.seeds) continue;
+  const { actions } = solveLevel(level);
+  const advBy = {};
+  for (const a of actions) if (a.type === 'advance') advBy[a.train] = (advBy[a.train] || 0) + 1;
+  if (level.seeds.coal) {
+    const seed = level.seeds.coal;
+    check(`Y${level.id}: coal seed covers par advances, tight enough to bind later`,
+      seed.blocks >= advBy[seed.train] && seed.blocks <= advBy[seed.train] + 3,
+      `blocks ${seed.blocks} vs advances ${advBy[seed.train]}`);
+  }
+  if (level.seeds.express) {
+    const seed = level.seeds.express;
+    check(`Y${level.id}: express seed inside the timetable`,
+      seed.byTurn > level.par / 2 && seed.byTurn <= level.budget,
+      `byTurn ${seed.byTurn} budget ${level.budget}`);
+  }
+  if (level.seeds.wagon) {
+    const seed = level.seeds.wagon;
+    const owner = level.trains.find((t) => t.id === seed.forTrain);
+    check(`Y${level.id}: seed wagon stands in a siding for its train`,
+      level.nodes[seed.at].kind === 'buffer' && owner && seed.dropAt === owner.dest);
+  }
 }
 
 // ---- core rules on yard 1 ----

@@ -1,4 +1,4 @@
-// The Signal Box v0.1.0 — tail check: deep links, portrait fit and
+// The Signal Box v0.2.0 — tail check: deep links, portrait fit and
 // HUD overflow at the size-sweep viewports, split out from
 // render-check so it runs on its own.
 // Run: node tests/tail-check.js
@@ -44,13 +44,31 @@ for (const [w, h, label] of [[1280, 720, '1280x720'], [2560, 1080, '2560x1080'],
   }
 }
 
+// Yard 12 (three lever frames) fits every viewport.
+for (const [w, h, label] of [[1280, 720, '1280x720'], [1080, 2340, '1080x2340']]) {
+  const game = await launchGame({ width: w, height: h });
+  try {
+    await game.goto('?level=12&unlock=1');
+    const inf = await game.page.evaluate(() => window.__signalbox.info());
+    check(`${label}: deep link ?level=12 starts Y12 with 3 levers`,
+      inf.levelId === 12 && inf.points.length === 3);
+    await game.page.waitForTimeout(600);
+    const bad = await overflowReport(game.page);
+    check(`${label}: Y12 HUD/register/frame no overflow`, bad.length === 0, bad.join('; '));
+    await game.shot(path.join(SHOTS, `yard12-${label}.png`));
+    check(`${label}: Y12 zero console/page errors`, game.errors.length === 0, game.errors.join(' | '));
+  } finally {
+    await game.close();
+  }
+}
+
 // Menu at portrait + unlock deep link.
 {
   const game = await launchGame({ width: 1080, height: 2340 });
   try {
     await game.goto('?unlock=1');
     const inf = await game.page.evaluate(() => window.__signalbox.info());
-    check('portrait menu: ?unlock=1 unlocks all yards', inf.unlocked === 3);
+    check('portrait menu: ?unlock=1 unlocks all yards', inf.unlocked === 12);
     const bad = await overflowReport(game.page);
     check('portrait menu: panel fits', bad.length === 0, bad.join('; '));
     await game.shot(path.join(SHOTS, 'menu-1080x2340.png'));
