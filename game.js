@@ -1,4 +1,4 @@
-// The Signal Box v0.3.0 — 3D railway signalling puzzle (Three.js
+// The Signal Box v0.4.0 — 3D railway signalling puzzle (Three.js
 // 0.160.0, pinned CDN import map, no build step). Dusk country
 // station: set the points, clear the semaphore, advance each train
 // one block at a time to its own destination before the timetable
@@ -73,7 +73,7 @@ const sfx = {
     // Pitch tells the reason before the toast is read: buffer stops
     // thud lowest, danger sits mid, occupied knocks twice.
     const base = { buffer: 131, danger: 196, occupied: 165, points: 175,
-      berthed: 220, sealed: 247, info: 196 }[kind] || 196;
+      berthed: 220, sealed: 247, coal: 110, info: 196 }[kind] || 196;
     tone(base, 0.2, { type: 'square', gain: 0.07 });
     tone(base * 0.94, 0.26, { type: 'square', gain: 0.07, delay: 0.13 });
     if (kind === 'occupied') noiseBurst(0.06, { gain: 0.12, freq: 380, delay: 0.05 });
@@ -528,8 +528,8 @@ function buildTrain(def) {
   return g;
 }
 
-// A wagon standing in a siding (M2 seed of the coupling system):
-// dressed and labelled, waiting for a later roster to collect it.
+// A wagon standing in a siding (M4 coupling): dressed and labelled
+// with its name, waiting for its train to shunt in and couple.
 function buildStandingWagon(name) {
   const g = new THREE.Group();
   const timberSide = new THREE.MeshStandardMaterial({ color: 0x6b4d33, roughness: 0.8 });
@@ -597,6 +597,7 @@ let semaphoreMeshes = []; // per lever
 let leverStandMeshes = [];
 let discMeshes = []; // points discs, pointer aims down the standing route
 let destLampMats = new Map(); // node id -> platform lamp material
+let wagonMeshes = new Map(); // wagon id -> standing/attached mesh (M4)
 let ringMesh = null;
 let markerMesh = null; // brass chevron over the selected train
 
@@ -608,7 +609,7 @@ function buildYard(level) {
   if (yardGroup) { scene.remove(yardGroup); }
   yardGroup = new THREE.Group();
   trainMeshes = new Map(); semaphoreMeshes = []; leverStandMeshes = [];
-  discMeshes = []; destLampMats = new Map();
+  discMeshes = []; destLampMats = new Map(); wagonMeshes = new Map();
   const nodes = level.nodes;
   const xs = Object.values(nodes).map((n) => n.x);
   const zs = Object.values(nodes).map((n) => n.z);
@@ -757,17 +758,20 @@ function buildYard(level) {
       toPos: group.position.clone(), fromHeading: heading, toHeading: heading, t: 1,
     });
   }
-  // Seed wagon standing in its siding, facing the way it arrived.
-  if (level.seeds && level.seeds.wagon) {
-    const seed = level.seeds.wagon;
-    const at = nodes[seed.at];
-    const fromId = Object.keys(level.next).find((id) => level.next[id].includes(seed.at));
-    const wagon = buildStandingWagon(seed.name);
+  // Coupling wagons standing in their sidings, facing the way they
+  // arrived, labelled with their name (M4). On coupling the mesh
+  // attaches behind its train; delivered, it stays with the train
+  // at the berth — the register carries the delivered stamp.
+  for (const wdef of level.wagons || []) {
+    const at = nodes[wdef.at];
+    const fromId = Object.keys(level.next).find((id) => level.next[id].includes(wdef.at));
+    const wagon = buildStandingWagon(wdef.name);
     let heading = 0;
     if (fromId) heading = Math.atan2(at.z - nodes[fromId].z, at.x - nodes[fromId].x);
     wagon.position.set(at.x, 0.28, at.z);
     wagon.rotation.y = -heading;
     yardGroup.add(wagon);
+    wagonMeshes.set(wdef.id, wagon);
   }
   scene.add(yardGroup);
   camTarget.set(cx - 1.0, 0, cz - 0.4);
@@ -834,7 +838,7 @@ function shake(amount) { if (save.settings.shake) trauma = Math.min(1, trauma + 
 // so the render check can assert no event is dead.
 const FEEDBACK_TIERS = { flip: 'small', signal: 'small', advance: 'small',
   danger: 'small', select: 'small', denied: 'medium', turned: 'medium',
-  couple: 'medium', restart: 'medium', start: 'medium', berth: 'large',
+  couple: 'medium', drawnOut: 'medium', restart: 'medium', start: 'medium', berth: 'large',
   deliver: 'large', won: 'large', lost: 'large' };
 const feedbackCounts = {};
 let lastFeedback = null;
@@ -849,13 +853,15 @@ function pulse(el, cls = 'pulse') {
 function denialKind(text) {
   if (/Buffer stops/.test(text)) return 'buffer';
   if (/Signal at danger|already off/.test(text)) return 'danger';
-  if (/occupied|Head-on|fouls/.test(text)) return 'occupied';
+  if (/occupied|Head-on|fouls|will not couple/.test(text)) return 'occupied';
+  if (/out of coal/.test(text)) return 'coal';
   if (/Points cannot/.test(text)) return 'points';
   if (/already berthed/.test(text)) return 'berthed';
   if (/sealed/.test(text)) return 'sealed';
   return 'info';
 }
 let scoreShown = 0; let scoreTarget = 0;
+let warnedExpress = false; const warnedCoal = new Set(); // M4 one-shot warnings
 
 function buildYardCards() {
   const wrap = $('yard-cards');
@@ -866,9 +872,11 @@ function buildYardCards() {
     const locked = lv.id > save.unlocked;
     btn.disabled = locked;
     const best = save.best[lv.id];
+    const systems = [lv.wagons ? '✦ coupling' : '', lv.coal ? '◆ coal' : '',
+      lv.express ? '◷ express' : ''].filter(Boolean).join(' · ');
     btn.innerHTML = `<span class="yard-best">${locked ? '🔒 sealed' : best ? `Rank ${best.rank} · ${best.score}` : ''}</span>
       <span class="yard-name">Yard ${lv.id} — ${lv.name}</span><br>
-      <span class="yard-meta">${lv.creature} · par ${lv.par} · timetable ${lv.budget}</span>`;
+      <span class="yard-meta">${lv.creature} · par ${lv.par} · timetable ${lv.budget}${systems ? ' · ' + systems : ''}</span>`;
     btn.addEventListener('click', () => { ensureAudio(); sfx.tick(); startLevel(lv.id); });
     wrap.appendChild(btn);
   });
@@ -880,6 +888,7 @@ function startLevel(id, { restart = false } = {}) {
   state = createGame(level);
   selectedTrain = level.trains[0].id;
   scoreShown = 0; scoreTarget = 0;
+  warnedExpress = false; warnedCoal.clear();
   buildYard(level);
   buildRegister(); buildFrame(); updateHud();
   duskNow = duskTarget; // a fresh timetable starts at the same dusk
@@ -908,7 +917,8 @@ function buildRegister() {
       <span class="train-icon" style="background:${hex}">${def.icon}</span>
       <span class="train-meta">
         <span class="train-name">${def.name}</span><br>
-        <span class="train-dest">for ${def.destName} · <span class="train-state">waiting</span></span>
+        <span class="train-dest">for ${def.destName} · <span class="train-state">waiting</span></span><br>
+        <span class="train-systems"></span>
       </span>
       <button class="advance-btn" type="button" aria-label="Advance the ${def.name}">Advance ${i + 1}</button>`;
     row.querySelector('.advance-btn').addEventListener('click', () => {
@@ -940,6 +950,54 @@ function buildFrame() {
     group.querySelector('.signal-btn').addEventListener('click', () => doAction({ type: 'signal', lever: i }));
     wrap.appendChild(group);
   });
+}
+// Register chips (M4): each depth page is live on the yards that
+// carry it — the chip prints the current state and clicking it
+// explains the rule. On other yards it says so plainly.
+function chipState(kind) {
+  if (kind === 'coal') {
+    if (!level.coal) return { live: false, text: '◆ Coal · full stage',
+      explain: 'Coal: no cap tonight — every stage is full. Later yards count the blocks.' };
+    const parts = Object.entries(level.coal).map(([id, cap]) => {
+      const def = level.trains.find((t) => t.id === id);
+      return `${def.name} ${state.coalLeft[id]}/${cap}`;
+    });
+    return { live: true, text: `◆ Coal · ${parts.join(' · ')}`,
+      explain: 'Coal: every advance burns one block. Wasteful shunting strands the engine — the register counts what is left.' };
+  }
+  if (kind === 'express') {
+    if (!level.express) return { live: false, text: '◷ Express · none due',
+      explain: 'Express: nothing is timed tonight beyond the timetable itself.' };
+    const def = level.trains.find((t) => t.id === level.express.trainId);
+    const t = state.trains.find((x) => x.id === def.id);
+    return { live: true,
+      text: t.berthed ? `◷ Express · ${def.name} in ✓`
+        : `◷ Express · ${def.name} by ${level.express.byTurn} · ${Math.max(0, level.express.byTurn - state.turn)} left`,
+      explain: `Express: the ${def.name} must berth by turn ${level.express.byTurn} or the yard fails. It jumps the dispatch queue.` };
+  }
+  if (!level.wagons || !level.wagons.length) return { live: false,
+    text: '✦ Coupling · no van due',
+    explain: 'Coupling: no wagon waits tonight. Later yards shunt vans out of sidings.' };
+  const parts = level.wagons.map((wdef) => {
+    const w = state.wagons.find((x) => x.id === wdef.id);
+    const def = level.trains.find((t) => t.id === wdef.forTrain);
+    return w.delivered ? `${wdef.name} delivered ✓`
+      : w.attachedTo ? `${wdef.name} behind the ${def.name}`
+      : `${wdef.name} for the ${def.name}`;
+  });
+  return { live: true, text: `✦ Coupling · ${parts.join(' · ')}`,
+    explain: 'Coupling: shunt the train into the siding to couple, tap Advance to draw out backwards to the junction, then berth with the wagon behind you. +150 delivered.' };
+}
+function updateChips() {
+  for (const kind of ['coal', 'express', 'coupling']) {
+    const el = $(`chip-${kind}`);
+    if (!el) continue;
+    const cs = chipState(kind);
+    el.textContent = cs.text;
+    el.classList.toggle('chip-live', cs.live);
+    el.classList.toggle('chip-locked', !cs.live);
+    el.setAttribute('aria-label', cs.text);
+  }
 }
 function updateHud() {
   $('hud-yard').textContent = `Yard ${level.id} — ${level.name}`;
@@ -973,9 +1031,34 @@ function updateHud() {
     }
     const destLamp = destLampMats.get(def.dest);
     if (destLamp) destLamp.emissiveIntensity = t.berthed ? 4.2 : 2.0;
-    row.querySelector('.train-state').textContent = t.berthed ? 'berthed ✓' : 'on the road';
+    row.querySelector('.train-state').textContent = t.berthed ? 'berthed ✓'
+      : t.drawingOut ? 'drawing out of the siding' : 'on the road';
     row.querySelector('.advance-btn').disabled = t.berthed || state.status !== 'playing';
+    const idx = level.trains.findIndex((x) => x.id === def.id);
+    row.querySelector('.advance-btn').textContent =
+      `${t.drawingOut ? 'Draw out' : 'Advance'} ${idx + 1}`;
+    // Depth-system readouts on the register row (M4): coal left,
+    // express deadline, wagon standing/coupled/delivered. State
+    // only — where things ARE, never which route to take.
+    const bits = [];
+    if (state.coalLeft && def.id in state.coalLeft) {
+      bits.push(`◆ coal ${state.coalLeft[def.id]}`);
+      row.classList.toggle('coal-low', state.coalLeft[def.id] <= 3 && !t.berthed);
+    } else row.classList.remove('coal-low');
+    if (level.express && level.express.trainId === def.id && !t.berthed) {
+      bits.push(`◷ express by ${level.express.byTurn} · ${Math.max(0, level.express.byTurn - state.turn)} left`);
+      row.classList.toggle('express-soon',
+        level.express.byTurn - state.turn <= 5 && state.status === 'playing');
+    } else row.classList.remove('express-soon');
+    for (const wdef of (level.wagons || []).filter((w) => w.forTrain === def.id)) {
+      const w = state.wagons.find((x) => x.id === wdef.id);
+      bits.push(w.delivered ? `✦ ${wdef.name} delivered ✓`
+        : w.attachedTo ? `✦ ${wdef.name} coupled`
+        : `✦ ${wdef.name} waiting`);
+    }
+    row.querySelector('.train-systems').textContent = bits.join(' · ');
   }
+  updateChips();
   // Lever frame states.
   document.querySelectorAll('#frame-levers .lever-group').forEach((group, i) => {
     const lever = level.levers[i];
@@ -1066,7 +1149,10 @@ function doAction(action) {
       tm.fromPos.copy(tm.group.position);
       tm.toPos.set(to.x, 0.28, to.z);
       tm.fromHeading = tm.heading;
-      tm.toHeading = Math.atan2(to.z - from.z, to.x - from.x);
+      // Drawing out of a siding the engine runs backwards, still
+      // facing into the siding — heading holds (M4 shunt).
+      tm.toHeading = ev.drawingOut ? tm.heading
+        : Math.atan2(to.z - from.z, to.x - from.x);
       // Shortest turn.
       while (tm.toHeading - tm.fromHeading > Math.PI) tm.toHeading -= Math.PI * 2;
       while (tm.toHeading - tm.fromHeading < -Math.PI) tm.toHeading += Math.PI * 2;
@@ -1095,16 +1181,60 @@ function doAction(action) {
       if (tm) pop('Turned ✓', tm.group.position.clone().add(new THREE.Vector3(0, 2.6, 0)), '#e8bc62');
       toast(`The ${def.name} is turned — now draw it into its berth.`, 2400);
     } else if (ev.type === 'couple' || ev.type === 'deliver') {
-      sfx.berth();
+      sfx.berth(); sfx.clank(); shake(0.08);
       const tm = trainMeshes.get(ev.train);
+      const wdef = (level.wagons || []).find((w) => w.id === ev.wagon);
+      const def = level.trains.find((t) => t.id === ev.train);
       if (tm) pop(ev.type === 'couple' ? 'Coupled ✦' : '+150 · Delivered ✦',
         tm.group.position.clone().add(new THREE.Vector3(0, 2.6, 0)), '#e8bc62');
+      if (ev.type === 'couple') {
+        // The wagon mesh joins the train, trailing behind its van.
+        const mesh = wagonMeshes.get(ev.wagon);
+        if (mesh && tm) {
+          tm.group.add(mesh);
+          mesh.position.set(-4.45, 0, 0);
+          mesh.rotation.set(0, 0, 0);
+        }
+        toast(`${wdef.name} coupled to the ${def.name} — tap Advance to draw out of the siding.`, 3200);
+        pulse($('chip-coupling'), 'stamp');
+      } else {
+        toast(`${wdef.name} delivered behind the ${def.name}. +150`, 2600);
+        pulse($('chip-coupling'), 'stamp');
+      }
+    } else if (ev.type === 'drawnOut') {
+      sfx.turned();
+      const def = level.trains.find((t) => t.id === ev.train);
+      toast(`The ${def.name} is drawn out — set the points for the road ahead, then clear the signal.`, 2800);
     }
   }
   updateHud();
   pulse($('hud-clock'));
   const left = level.budget - state.turn;
   if (state.status === 'playing' && left <= 3 && left > 0) sfx.clockWarn();
+  // Depth warnings (M4): one shot each, named, never an oracle.
+  if (state.status === 'playing' && level.express && !warnedExpress) {
+    const ex = state.trains.find((t) => t.id === level.express.trainId);
+    const exLeft = level.express.byTurn - state.turn;
+    if (ex && !ex.berthed && exLeft <= 5 && exLeft > 0) {
+      warnedExpress = true;
+      const def = level.trains.find((t) => t.id === ex.id);
+      sfx.clockWarn();
+      toast(`Express: the ${def.name} must berth within ${exLeft} turns.`, 3000, 'danger');
+      pulse($('chip-express'), 'denied-shake');
+    }
+  }
+  if (state.status === 'playing' && state.coalLeft) {
+    for (const [id, blocks] of Object.entries(state.coalLeft)) {
+      const t = state.trains.find((x) => x.id === id);
+      if (t && !t.berthed && blocks <= 3 && blocks > 0 && !warnedCoal.has(id)) {
+        warnedCoal.add(id);
+        const def = level.trains.find((x) => x.id === id);
+        sfx.clockWarn();
+        toast(`Coal low: the ${def.name} has ${blocks} blocks left.`, 3000, 'danger');
+        pulse($('chip-coal'), 'denied-shake');
+      }
+    }
+  }
   if (state.status === 'won') setTimeout(onWin, 650);
   else if (state.status === 'lost') setTimeout(onLose, 650);
   return result;
@@ -1133,9 +1263,13 @@ function onWin() {
 function onLose() {
   $('gameover-title').textContent = state.loseReason === 'express'
     ? 'The express is missed' : 'The timetable is missed';
-  $('gameover-line').textContent =
-    `${berthedCount(state)} of ${level.trains.length} trains berthed in ${state.turn} turns. ` +
-    'The yard resets with the next roster — work it fresh.';
+  const exDef = level.express &&
+    level.trains.find((t) => t.id === level.express.trainId);
+  $('gameover-line').textContent = state.loseReason === 'express' && exDef
+    ? `The ${exDef.name} had to berth by turn ${level.express.byTurn}. ` +
+      `${berthedCount(state)} of ${level.trains.length} trains berthed. Work it fresh — the express jumps the queue.`
+    : `${berthedCount(state)} of ${level.trains.length} trains berthed in ${state.turn} turns. ` +
+      'The yard resets with the next roster — work it fresh.';
   $('gameover-score').textContent = `${scoreFor(level, state)} pts`;
   sfx.lose(); shake(0.3);
   duskTarget = 1; // night falls on the missed timetable
@@ -1222,11 +1356,11 @@ wire('btn-replay', () => startLevel(level.id, { restart: true }));
 wire('btn-menu-complete', () => { duskTarget = 0.1; showScreen('menu'); });
 wire('btn-retry', () => startLevel(level.id, { restart: true }));
 wire('btn-menu-gameover', () => { duskTarget = 0.1; showScreen('menu'); });
-for (const chip of ['chip-coal', 'chip-express', 'chip-coupling']) {
-  wire(chip, () => {
-    noteFeedback('denied');
-    sfx.denied('sealed');
-    toast('That page of the register is sealed for tonight — later yards will open it.', 2400, 'sealed');
+for (const kind of ['coal', 'express', 'coupling']) {
+  wire(`chip-${kind}`, () => {
+    noteFeedback('select');
+    sfx.tick();
+    toast(chipState(kind).explain, 3600, 'info');
   });
 }
 // Settings toggles.
@@ -1386,7 +1520,10 @@ window.__signalbox = {
     points: [...state.points],
     signals: [...state.signals],
     routes: level.levers.map((l, i) => level.routes[l.node][state.points[i]]),
-    trains: state.trains.map((t) => ({ id: t.id, at: t.at, berthed: t.berthed })),
+    trains: state.trains.map((t) => ({ id: t.id, at: t.at, berthed: t.berthed, drawingOut: !!t.drawingOut })),
+    coalLeft: state.coalLeft ? { ...state.coalLeft } : null,
+    express: level.express ? { ...level.express } : null,
+    wagons: state.wagons.map((w) => ({ ...w })),
     berthed: berthedCount(state),
     selected: selectedTrain,
     dusk: Number(duskNow.toFixed(3)),

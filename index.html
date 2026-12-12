@@ -6,7 +6,7 @@
 <title>The Signal Box — a railway signalling puzzle</title>
 <meta name="description" content="The Signal Box: a 3D turn-based railway signalling puzzle. Work the lever frame at dusk — set the points, clear the signals, and berth the Mail, the Coal and the Passengers before the timetable runs out.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<link rel="stylesheet" href="style.css?v=0.3.0">
+<link rel="stylesheet" href="style.css?v=0.4.0">
 <script type="importmap">
 {
   "imports": {
@@ -40,9 +40,9 @@
   <p class="register-title">Train register</p>
   <div id="register-rows"></div>
   <div class="chip-row">
-    <button id="chip-coal" class="chip chip-locked" type="button" aria-label="Coal (sealed page)">? Coal</button>
-    <button id="chip-express" class="chip chip-locked" type="button" aria-label="Express (sealed page)">? Express</button>
-    <button id="chip-coupling" class="chip chip-locked" type="button" aria-label="Coupling (sealed page)">? Coupling</button>
+    <button id="chip-coal" class="chip chip-locked" type="button">◆ Coal</button>
+    <button id="chip-express" class="chip chip-locked" type="button">◷ Express</button>
+    <button id="chip-coupling" class="chip chip-locked" type="button">✦ Coupling</button>
   </div>
   <p id="hint" class="hint"></p>
 </div>
@@ -94,6 +94,7 @@
       <li>Points cannot move under a train standing on the junction, and no train may enter an occupied block. Work that cannot be done is refused by name and costs nothing.</li>
       <li>Win by <strong>berthing every train at its own destination</strong> within the timetable. Wrong sidings end at the buffer stops — restart is instant, failure is cheap.</li>
       <li>Route-setting competes with movement: every flip and signal-clear is a turn no train moves. The order you dispatch trains in is the puzzle. Match par for rank S.</li>
+      <li><strong>Later pages of the register:</strong> <em>coupling</em> — shunt a train into a siding to couple to its wagon, tap Advance to draw out backwards to the junction, then berth with the wagon behind you (+150); <em>coal</em> — every advance burns a block, counted in the register; <em>express</em> — one train must berth by its deadline turn or the yard fails. The chips under the register show what tonight's yard carries.</li>
     </ul>
     <button id="btn-how-back" class="btn btn-primary" type="button">Back to the box</button>
   </div>
@@ -144,6 +145,6 @@
   </div>
 </div>
 
-<script type="module" src="game.js?v=0.3.0"></script>
+<script type="module" src="game.js?v=0.4.0"></script>
 </body>
 </html>

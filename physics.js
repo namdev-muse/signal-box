@@ -1,4 +1,4 @@
-// The Signal Box v0.3.0 — pure deterministic sim (no DOM, no Three.js,
+// The Signal Box v0.4.0 — pure deterministic sim (no DOM, no Three.js,
 // no Math.random). One readable verb: work the yard, one tap at a time.
 // A dusk country station: set the points with the lever frame, then
 // advance each train one block at a time to its own destination —
@@ -30,8 +30,8 @@
 //   which route to take. Par is certified by the BFS solver below
 //   over the public state (train positions + points), never by formula.
 //
-// Depth systems (defined + unit-tested here, locked in the UI as "?"
-// register chips until M4 layers them in, one at a time):
+// Depth systems (M4: layered in from yard 4, one at a time, then
+// combined — coupling Y4, coal+express Y5, all three from Y11):
 //   (a) coal caps — level.coal {trainId: blocks}: advancing burns one
 //       block of coal; wasteful shunting into wrong sidings strands
 //       the engine ("out of coal" denial). Interacts with route
@@ -44,10 +44,15 @@
 //       order}]: a train advancing onto its wagon's block couples to
 //       it (wagons must be collected in order); advancing into the
 //       wagon's drop block leaves it there, delivered. Win needs
-//       every wagon delivered. Interacts with coal + express: the
-//       collection detour burns coal and turns against a deadline.
+//       every wagon delivered. Wagons stand in dead-end sidings, so
+//       coupling is a shunt: enter the siding, couple, then advance
+//       again to DRAW OUT backwards block by block to the junction
+//       (drawingOut) before setting the points for the road ahead.
+//       A siding with no wagon of yours stays a buffer trap.
+//       Interacts with coal + express: the collection detour burns
+//       coal and turns against a deadline.
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 
 // Level shape:
 //   nodes: {id: {x, z, label?, kind?}}   kind: 'dest'|'buffer'|'junction'
@@ -183,18 +188,21 @@ export const LEVELS = [
       { id: 'mail', name: 'Mail', icon: '✉', livery: 0x8e2f32, start: 'm0', dest: 'mailDest', destName: 'Mail Siding' },
     ],
   },
-  // ---- M2 level craft: yards 4–12. Solver par strictly increasing
-  // from yard 3 (29 → 46). Seeds of the M4 depth systems are recorded
-  // per yard (seeds.coal / seeds.express / seeds.wagon): coal stages
-  // that will later run short, express timings that will later bind,
-  // wagons standing in sidings that will later need coupling. They
-  // are not enforced yet — the register pages stay sealed until M4.
+  // ---- Yards 4–12 (M2 track plans, M4 depth systems live).
+  // Coupling teaches at Y4 (shunt into the quarry siding, draw out),
+  // coal + express at Y5, then the systems combine: wagon Y7,
+  // coal+express Y8, express Y9, wagon+express Y10, all three
+  // Y11–Y12. Par sawtooths (35/33/34/40/39/40/46/49/51): the
+  // system-teaching yards run shorter in turns but bind harder —
+  // express deadlines sit below the berth turn of the route that
+  // ignores them, and coal caps sit one block above the par route's
+  // advances where a loop/shunt detour could waste them.
   yard({
     id: 4, name: 'Four Roads at Dusk', creature: 'one frame, four roads',
-    blurb: 'One junction, four roads, and the points stand for the Quarry siding — where a fish van stands waiting for a later roster. The lever cycles one way only.',
-    hint: 'The lever cycles Platform → Quarry → Mail → Coal → Platform… Work the roads in the order the frame visits them, and the yard costs three flips. Against the cycle, it costs far more.',
-    budget: 32, par: 30,
-    seeds: { wagon: { name: 'fish van', at: 'quarryBuf', forTrain: 'mail', dropAt: 'mailDest' } },
+    blurb: 'One junction, four roads, and the points stand for the Quarry siding — where a fish van stands waiting for the Mail. The lever cycles one way only.',
+    hint: 'Coupling: send the Mail into the Quarry siding to couple to the fish van, then tap Advance again to draw out backwards to the junction. Set the points for the Mail Siding and berth with the van behind you. The lever cycles Platform → Quarry → Mail → Coal…',
+    budget: 37, par: 35,
+    wagons: [{ id: 'w1', name: 'fish van', at: 'quarryBuf', forTrain: 'mail', dropAt: 'mailDest', order: 1 }],
     nodes: {
       p0: [-10, 3.6], p1: [-7.4, 2.2], k0: [-10, 0], k1: [-7.4, 0],
       m0: [-10, -3.6], m1: [-7.4, -2.2], merge: [-4.9, 0], x1: [-2.5, 0],
@@ -218,10 +226,11 @@ export const LEVELS = [
   }),
   yard({
     id: 5, name: 'The Run-Round', creature: 'the 6.40 must face the town',
-    blurb: 'The coaches are facing the wrong way and must run round the goods loop — while the Coal and the Mail want the same junction. The coal stage is full tonight; later rosters will not be so kind.',
-    hint: 'One frame, four roads, and the Passengers need it twice: loop first, platform second. The points stand for the Coal — let the cycle carry you round.',
-    budget: 34, par: 32,
-    seeds: { coal: { train: 'pass', blocks: 15 } },
+    blurb: 'The coaches are facing the wrong way and must run round the goods loop — the 6.40 is an express tonight, and its coal stage is nearly empty.',
+    hint: 'Express + coal: the Passengers must berth by turn 20, and every advance burns one of their 14 blocks of coal — the loop leaves no spare for wandering. Send them round first, then work the Coal and Mail in cycle order.',
+    budget: 35, par: 33,
+    coal: { pass: 14 },
+    express: { trainId: 'pass', byTurn: 20 },
     nodes: {
       p0: [-10.2, 3.2], p1: [-7.8, 1.6], m0: [-10.2, 0], m1: [-7.8, 0],
       k0: [-10.2, -3.2], k1: [-7.8, -1.6], w0: [-5.5, 0], j1: [-3, 0, 'junction'],
@@ -244,10 +253,10 @@ export const LEVELS = [
   }),
   yard({
     id: 6, name: 'The Single Line', creature: 'three trains, one road east',
-    blurb: 'Every train must thread the single line east, then part at two junctions. The 6.40 is timed to the minute tonight — a later roster will hold you to it.',
-    hint: 'Two frames: the Mail parts at Lever 1, the rest at Lever 2, where the East Main is a trap between the two sidings. Queue the trains in the order the frames want them.',
-    budget: 35, par: 33,
-    seeds: { express: { train: 'pass', byTurn: 20 } },
+    blurb: 'Every train must thread the single line east, then part at two junctions. The Coal is wanted at the staithes by turn 20 — it cannot wait its turn tonight.',
+    hint: 'Express: the Coal must berth by turn 20, so it jumps the queue — thread it east first even though the frames stand for the Passengers. The East Main at Lever 2 is a trap between the two sidings.',
+    budget: 36, par: 34,
+    express: { trainId: 'coal', byTurn: 20 },
     nodes: {
       p0: [-10.5, 3.5], p1: [-8, 2.2], k0: [-10.5, 0], k1: [-8, 0],
       m0: [-10.5, -3.5], m1: [-8, -2.2], merge: [-5.6, 0], x1: [-3.2, 0],
@@ -276,10 +285,10 @@ export const LEVELS = [
   }),
   yard({
     id: 7, name: 'Three Frames', creature: 'a lever for every road',
-    blurb: 'Three junctions in a row, and each train leaves the main at a different one. Milk churns stand at the cattle dock, waiting for a later roster.',
-    hint: 'Levers Q, W, E — signals A, S, D. The furthest train should thread the main while it stands open; every frame you flip early is a frame you may flip back.',
-    budget: 37, par: 35,
-    seeds: { wagon: { name: 'milk churns', at: 'cattleBuf', forTrain: 'coal', dropAt: 'coalDest' } },
+    blurb: 'Three junctions in a row, and each train leaves the main at a different one. Milk churns stand at the cattle dock, bound for town behind the Passengers.',
+    hint: 'Coupling at the far frame: the Passengers must shunt into the Cattle Dock at Lever 3, couple to the milk churns, draw out, then take the Platform road. Levers Q, W, E — signals A, S, D.',
+    budget: 42, par: 40,
+    wagons: [{ id: 'w1', name: 'milk churns', at: 'cattleBuf', forTrain: 'pass', dropAt: 'platDest', order: 1 }],
     nodes: {
       p0: [-11, 3.5], p1: [-8.5, 2.2], k0: [-11, 0], k1: [-8.5, 0],
       m0: [-11, -3.5], m1: [-8.5, -2.2], merge: [-6.2, 0], x1: [-4.8, 0],
@@ -311,10 +320,11 @@ export const LEVELS = [
   }),
   yard({
     id: 8, name: 'Turn the Coal Wagons', creature: 'empties facing the wrong way',
-    blurb: 'The coal empties must run round the goods loop before they can berth — and the loop shares a four-road frame with the main. The coal stage will not always be this full.',
-    hint: 'The points stand for the Main. The Coal needs the loop first and its siding last, with the other trains threaded between — count the cycle before you touch the lever.',
-    budget: 40, par: 37,
-    seeds: { coal: { train: 'coal', blocks: 14 } },
+    blurb: 'The coal empties must run round the goods loop before they can berth — wanted at the staithes by turn 30, on 13 blocks of coal. The loop shares a four-road frame with the main.',
+    hint: 'Coal + express on the same engine: the Coal berths by turn 30 or the yard fails, and its 13 blocks cover the loop and siding with one to spare. Turn it first; thread the others between its two visits to the frame.',
+    budget: 41, par: 39,
+    coal: { coal: 13 },
+    express: { trainId: 'coal', byTurn: 30 },
     nodes: {
       p0: [-10, 3.4], p1: [-7.6, 2], m0: [-10, 0], m1: [-7.6, 0],
       k0: [-10, -3.4], k1: [-7.6, -2], merge: [-5.4, 0], j1: [-3, 0, 'junction'],
@@ -344,10 +354,10 @@ export const LEVELS = [
   }),
   yard({
     id: 9, name: 'The Night Mail', creature: 'the mail must get through',
-    blurb: 'The Passengers and the Coal leave the main early; the Night Mail must thread all three frames to the far platform. Its timing will bind on a later roster.',
-    hint: 'Every frame stands against the Mail. Clear the early trains off the main first, then walk the Mail east frame by frame — points, signal, advance, three times over.',
-    budget: 41, par: 39,
-    seeds: { express: { train: 'mail', byTurn: 40 } },
+    blurb: 'The Passengers and the Coal leave the main early; the Night Mail must thread all three frames to the far platform — and berth by turn 32, connection or no connection.',
+    hint: 'Express: the Mail berths by turn 32. Every frame stands against it, so it cannot simply go last — walk it east frame by frame while the others wait their turn. Points, signal, advance, three times over.',
+    budget: 42, par: 40,
+    express: { trainId: 'mail', byTurn: 32 },
     nodes: {
       p0: [-11.2, 3.6], p1: [-8.8, 2.2], k0: [-11.2, 0], k1: [-8.8, 0],
       m0: [-11.2, -3.6], m1: [-8.8, -2.2], merge: [-6.5, 0], x1: [-4.3, 0],
@@ -383,13 +393,11 @@ export const LEVELS = [
   }),
   yard({
     id: 10, name: 'The Diamond Crossing', creature: 'north frame, south frame',
-    blurb: 'The yard splits at the diamond: Passengers and Mail to the north frame, Coal to the south — with the Quarry road standing open between them and a van in the goods siding.',
-    hint: 'Lever 1 chooses north or south, and the Quarry road sits between them in the cycle. Send one side first, then flip through — never park a train on the diamond.',
-    budget: 43, par: 41,
-    seeds: {
-      wagon: { name: 'parcels van', at: 'goodsBuf', forTrain: 'pass', dropAt: 'platDest' },
-      coal: { train: 'coal', blocks: 12 },
-    },
+    blurb: 'The yard splits at the diamond: Passengers and Mail to the north frame, Coal to the south. A parcels van waits in the goods siding, and the Mail is due by turn 38.',
+    hint: 'Coupling + express: the Passengers shunt the Goods Siding at Lever 2 for the parcels van, but the Mail berths by turn 38 — north road order is the whole puzzle. Never park a train on the diamond.',
+    budget: 48, par: 46,
+    wagons: [{ id: 'w1', name: 'parcels van', at: 'goodsBuf', forTrain: 'pass', dropAt: 'platDest', order: 1 }],
+    express: { trainId: 'mail', byTurn: 38 },
     nodes: {
       p0: [-11.4, 3.6], p1: [-9, 2.2], k0: [-11.4, 0], k1: [-9, 0],
       m0: [-11.4, -3.6], m1: [-9, -2.2], merge: [-6.7, 0], x1: [-4.4, 0],
@@ -425,13 +433,12 @@ export const LEVELS = [
   }),
   yard({
     id: 11, name: "The Inspector's Visit", creature: 'everything must be just so',
-    blurb: 'The inspector rides the 6.40 tonight. The Mail must run round the loop, then thread two more frames east — and a brake van stands in the quarry siding.',
-    hint: 'Loop the Mail first while the frames stand open, or thread the others east and bring the Mail round behind them. Either way, the inspector counts every flip.',
-    budget: 45, par: 43,
-    seeds: {
-      express: { train: 'pass', byTurn: 38 },
-      wagon: { name: 'brake van', at: 'quarryBuf', forTrain: 'mail', dropAt: 'mailDest' },
-    },
+    blurb: 'The inspector rides the 6.40 tonight — it berths by turn 30. The Mail must run round the loop, shunt the quarry for its brake van, then thread two more frames east, on 21 blocks of coal.',
+    hint: 'All three pages open: Passengers express by turn 30, Mail coupling in the Quarry siding, Mail coal counted block by block. The inspector counts every flip — and so does the fireman.',
+    budget: 52, par: 49,
+    wagons: [{ id: 'w1', name: 'brake van', at: 'quarryBuf', forTrain: 'mail', dropAt: 'mailDest', order: 1 }],
+    express: { trainId: 'pass', byTurn: 30 },
+    coal: { mail: 21 },
     nodes: {
       p0: [-11.2, 3.6], p1: [-8.8, 2.2], k0: [-11.2, 0], k1: [-8.8, 0],
       m0: [-11.2, -3.6], m1: [-8.8, -2.2], merge: [-6.5, 0], j1: [-4.1, 0, 'junction'],
@@ -464,14 +471,12 @@ export const LEVELS = [
   }),
   yard({
     id: 12, name: 'Last Train Home', creature: 'the whole roster, one last time',
-    blurb: 'The last roster of the night: coal wagons to turn, a four-road frame, three junctions, and every sealed page of the register waiting its turn. Work it clean.',
-    hint: 'Everything you know, in one yard: cycle order at Lever 1, the loop for the Coal, frames east for the rest. Set points before a train stands on a junction — they cannot move beneath it.',
-    budget: 48, par: 46,
-    seeds: {
-      coal: { train: 'coal', blocks: 14 },
-      express: { train: 'mail', byTurn: 47 },
-      wagon: { name: 'fish van', at: 'quarryBuf', forTrain: 'mail', dropAt: 'mailDest' },
-    },
+    blurb: 'The last roster of the night: coal wagons to turn, a fish van in the quarry for the Mail, the Mail due by turn 44, and two coal stages counted to the block. Work it clean.',
+    hint: 'Everything you know, in one yard: Mail shunts the Quarry and berths by turn 44, Coal loops on 14 blocks, Mail on 15. Cycle order at Lever 1 decides who waits — set points before a train stands on a junction.',
+    budget: 54, par: 51,
+    wagons: [{ id: 'w1', name: 'fish van', at: 'quarryBuf', forTrain: 'mail', dropAt: 'mailDest', order: 1 }],
+    express: { trainId: 'mail', byTurn: 44 },
+    coal: { coal: 14, mail: 15 },
     nodes: {
       p0: [-11.4, 3.6], p1: [-9, 2.2], k0: [-11.4, 0], k1: [-9, 0],
       m0: [-11.4, -3.6], m1: [-9, -2.2], merge: [-6.7, 0], j1: [-4.3, 0, 'junction'],
@@ -518,7 +523,7 @@ export function createGame(level) {
     loseReason: null,
     points: level.levers.map((l) => l.initial),
     signals: level.levers.map(() => false), // false = danger, true = clear
-    trains: level.trains.map((t) => ({ id: t.id, at: t.start, berthed: false })),
+    trains: level.trains.map((t) => ({ id: t.id, at: t.start, berthed: false, drawingOut: false })),
     coalLeft: level.coal ? { ...level.coal } : null,
     wagons: (level.wagons || []).map((w) => ({
       id: w.id, at: w.at, attachedTo: null, delivered: false,
@@ -542,9 +547,34 @@ function clone(state) {
 export function trainDef(level, id) { return level.trains.find((t) => t.id === id); }
 
 // Where would this train go if advanced now? null at a dead end.
+export function predecessors(level, nodeId) {
+  return Object.keys(level.next).filter((id) => level.next[id].includes(nodeId));
+}
+// Forward reachability cache (level objects are immutable data).
+const reachCache = new WeakMap();
+export function canReachForward(level, from, target) {
+  let per = reachCache.get(level);
+  if (!per) { per = new Map(); reachCache.set(level, per); }
+  if (!per.has(target)) {
+    const seen = new Set([target]); const stack = [target];
+    while (stack.length) {
+      const n = stack.pop();
+      for (const p of predecessors(level, n)) {
+        if (!seen.has(p)) { seen.add(p); stack.push(p); }
+      }
+    }
+    per.set(target, seen);
+  }
+  return per.get(target).has(from);
+}
+
 export function nextNode(level, state, trainId) {
   const t = state.trains.find((x) => x.id === trainId);
   if (!t) return null;
+  if (t.drawingOut) {
+    const preds = predecessors(level, t.at);
+    return preds.length === 1 ? preds[0] : null;
+  }
   const outs = level.next[t.at] || [];
   if (outs.length === 0) return null;
   if (outs.length === 1) return outs[0];
@@ -668,7 +698,7 @@ export function applyAction(level, state, action) {
       dest === def.dest && !state.visited[def.id]) {
     return deny(level.requireVisit.reason);
   }
-  if (state.coalLeft && (state.coalLeft[def.id] ?? 0) <= 0) {
+  if (state.coalLeft && def.id in state.coalLeft && state.coalLeft[def.id] <= 0) {
     return deny(`The ${def.name} is out of coal — the fire is cold.`);
   }
   // Coupling rules (M4): a wagon fouling the destination block.
@@ -692,8 +722,8 @@ export function applyAction(level, state, action) {
   const from = st.at;
   st.at = dest;
   s.turn += 1;
-  if (s.coalLeft) s.coalLeft[def.id] -= 1;
-  const events = [{ type: 'advance', train: def.id, from, to: dest }];
+  if (s.coalLeft && def.id in s.coalLeft) s.coalLeft[def.id] -= 1;
+  const events = [{ type: 'advance', train: def.id, from, to: dest, drawingOut: !!t.drawingOut }];
   const leftJunction = level.levers.findIndex((l) => l.node === from);
   if (leftJunction >= 0) s.signals[leftJunction] = false; // signal returns to danger behind the train
   if (level.requireVisit && level.requireVisit.trainId === def.id &&
@@ -707,10 +737,18 @@ export function applyAction(level, state, action) {
     if (!w.delivered && !w.attachedTo && w.at === dest && wdef.forTrain === def.id) {
       w.attachedTo = def.id; w.at = null;
       events.push({ type: 'couple', wagon: w.id, train: def.id });
+      // Coupled in a dead-end siding: the next advances draw the
+      // train out backwards to the junction (the shunt).
+      if (!canReachForward(level, dest, def.dest)) st.drawingOut = true;
     } else if (!w.delivered && w.attachedTo === def.id && wdef.dropAt === dest) {
       w.attachedTo = null; w.at = dest; w.delivered = true;
       events.push({ type: 'deliver', wagon: w.id, train: def.id });
     }
+  }
+  if (st.drawingOut && t.drawingOut &&
+      level.levers.some((l) => l.node === dest)) {
+    st.drawingOut = false;
+    events.push({ type: 'drawnOut', train: def.id });
   }
   if (dest === def.dest) {
     st.berthed = true;
@@ -766,7 +804,7 @@ export function solveLevel(level, maxDepth = level.budget) {
   // the depth-system state when a yard carries it.
   const keyOf = (s) => {
     let k = '';
-    for (const t of s.trains) k += String.fromCharCode(nodeIdx.get(t.at) + 1);
+    for (const t of s.trains) k += String.fromCharCode(nodeIdx.get(t.at) + 1) + (t.drawingOut ? '!' : '');
     k += String.fromCharCode(...s.points.map((p) => p + 1));
     k += String.fromCharCode(...s.signals.map((x) => (x ? 2 : 1)));
     if (s.coalLeft) k += '|' + Object.values(s.coalLeft).join(',');
@@ -797,9 +835,18 @@ export function solveLevel(level, maxDepth = level.budget) {
         if (action.type === 'advance') {
           const ti = level.trains.findIndex((t) => t.id === action.train);
           const at = r.state.trains[ti].at;
-          if (!destReach[ti].has(at)) continue;
+          // A dead-end siding is only worth entering to couple to
+          // your own wagon standing there (then draw out); every
+          // other forward-dead block can never lead to a win.
+          const headingForWagon = (level.wagons || []).some((w) =>
+            w.forTrain === action.train &&
+            !r.state.wagons.find((x) => x.id === w.id).delivered &&
+            !r.state.wagons.find((x) => x.id === w.id).attachedTo &&
+            canReachForward(level, at, w.at));
+          const shunting = r.state.trains[ti].drawingOut || headingForWagon;
+          if (!destReach[ti].has(at) && !shunting) continue;
           if (visitReach && level.requireVisit.trainId === action.train &&
-              !r.state.visited[action.train] && !visitReach.has(at)) continue;
+              !r.state.visited[action.train] && !visitReach.has(at) && !shunting) continue;
         }
         const k = keyOf(r.state);
         if (parent.has(k)) continue;

@@ -36,10 +36,22 @@ are saved per yard.
 
 ![Working the evening timetable](docs/screenshots/gameplay-1280x720.png)
 
-## Yards (v0.3.0)
+## Yards (v0.4.0)
 
-Twelve hand-crafted yards, solver par strictly increasing from
-yard 3 (29 → 46):
+Twelve hand-crafted yards. From yard 4 the register's depth pages
+open, one system at a time, then combined:
+
+- **Coupling** — a wagon (fish van, milk churns, parcels van, brake
+  van) stands in a siding bound for one train's berth. Shunt the
+  train in to couple, tap Advance again to **draw out** backwards
+  to the junction, then berth with the wagon behind you (+150).
+  A siding with no wagon of yours is still a buffer trap.
+- **Coal** — every advance burns one block, counted in the register.
+  Caps sit one block above the par route where a loop or shunt
+  detour could waste them; wasteful shunting strands the engine.
+- **Express** — one train must berth by its deadline turn or the
+  yard fails. It jumps the dispatch queue, which costs extra flips
+  for everyone else.
 
 1. **First Lever** — one train, one junction, worked twice two
    different ways: the Mail vans must run round the goods loop before
@@ -49,39 +61,39 @@ yard 3 (29 → 46):
    costs. Par 20, timetable 22.
 3. **The Evening Timetable** — three trains, two junctions, dispatch
    order is everything. Par 29, timetable 31.
-4. **Four Roads at Dusk** — one four-road frame; work the roads in
-   the order the lever cycles them. Par 30, timetable 32.
-5. **The Run-Round** — the coaches must loop before they can berth,
-   sharing the frame with Coal and Mail. Par 32, timetable 34.
-6. **The Single Line** — every train threads one road east, then
-   parts at two junctions. Par 33, timetable 35.
-7. **Three Frames** — three junctions in a row; each train leaves
-   the main at a different one. Par 35, timetable 37.
-8. **Turn the Coal Wagons** — the empties loop first and berth last,
-   with the other trains threaded between. Par 37, timetable 40.
-9. **The Night Mail** — the Mail threads all three frames to the
-   far platform. Par 39, timetable 41.
-10. **The Diamond Crossing** — north frame, south frame, and the
-    Quarry road standing open between them. Par 41, timetable 43.
-11. **The Inspector's Visit** — the Mail loops, then threads two
-    more frames east under the inspector's eye. Par 43, timetable 45.
-12. **Last Train Home** — the whole roster in one yard: loop,
-    four-road frame, three junctions. Par 46, timetable 48.
+4. **Four Roads at Dusk** — coupling: shunt the Mail into the Quarry
+   siding for the fish van, draw out, and berth. Par 35, timetable 37.
+5. **The Run-Round** — coal + express: the 6.40 loops and berths by
+   turn 20 on 14 blocks of coal. Par 33, timetable 35.
+6. **The Single Line** — express: the Coal is wanted by turn 20 and
+   jumps the queue east. Par 34, timetable 36.
+7. **Three Frames** — coupling at the far frame: milk churns from
+   the cattle dock behind the Passengers. Par 40, timetable 42.
+8. **Turn the Coal Wagons** — coal + express on the same engine:
+   loop, then berth by turn 30 on 13 blocks. Par 39, timetable 41.
+9. **The Night Mail** — express: the Mail threads three frames and
+   berths by turn 32. Par 40, timetable 42.
+10. **The Diamond Crossing** — coupling + express: parcels van from
+    the goods siding, Mail due by turn 38. Par 46, timetable 48.
+11. **The Inspector's Visit** — all three pages: Passengers by turn
+    30, Mail shunts the brake van on 21 blocks of coal. Par 49,
+    timetable 52.
+12. **Last Train Home** — all three, counted to the block: fish van
+    shunt, Mail by turn 44, coal stages 14 and 15. Par 51,
+    timetable 54.
 
 Pars are certified exactly by a BFS solver over the public state
-(train positions + points + signals) — see `tests/bot.js`. A
-random-act bot wins 0/500 seeded trials on every yard, and
-always-advance / always-flip / always-signal bots all fail.
+(train positions + points + signals + coal/express/wagon state) —
+see `tests/bot.js`. A random-act bot wins 0/500 seeded trials on
+every yard; always-advance / always-flip / always-signal bots fail;
+and ablation bots that ignore a depth system fail the yards it
+gates: express-blind planners miss their deadlines, coupling-blind
+planners berth every train and still never win, and a coal-blind
+detour bot strands its engine out of coal.
 
-The train register shows three sealed pages — **? Coal**,
-**? Express**, **? Coupling** — depth systems already defined and
-unit-tested in the sim (coal caps, an express deadline, wagon
-coupling in order) that later yards will open, one at a time. Their
-seeds are already planted: coal stages that will run short, express
-timings that will bind, and wagons standing in the sidings of yards
-4, 7, 10, 11 and 12, waiting to be collected.
+![Shunting the fish van out of the quarry siding](docs/screenshots/yard4-coupling-1280x720.png)
 
-## Feel of the box (v0.3.0)
+## Feel of the box (v0.3.0, systems v0.4.0)
 
 Every piece of work answers within a breath: the ground lever swings
 and the points disc turns to the standing route, the semaphore arm
