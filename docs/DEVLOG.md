@@ -67,3 +67,28 @@ one-strategy, solver replay, par−1 unsolvable) runs in seconds.
 
 Third lever frame wired throughout: `E` flips it, `D` clears its
 signal; the roster menu is now a two-column register grid.
+
+## v0.3.0 — Feel & juice (M3)
+
+A feedback tier for every event, sized small/medium/large and fired
+within ~100ms: points flips swing the ground lever, turn the points
+disc pointer down the standing route, pop the route name and — when
+interlocking drops a clear signal — say so in toast, pop and sound.
+Signal clears pulse the spectacle lamp; a departing train drops its
+signal to danger behind it, audibly. Advances clank on arrival and
+pulse the register row; berthing stamps the register, fills a HUD
+pip and adds a layer to the station band (arpeggio → melody →
+platform bell). Denials are kinded per reason — toast colour, pitch
+and a flinch on the refused control (buffer stops thud lowest).
+HUD: berthed pips, par marker on the timetable bar, score count-up,
+clock pulse per turn, warning ticks and a late vignette inside the
+last three turns. The timetable is the clock: dusk deepens as turns
+burn (sun sinks, sky/fog darken, lamps and windows take over), a
+missed timetable ends in night, and a restart resets to the same
+dusk. Lamp states: berthed headlamps and platform lamps burn
+bright, idle steam simmers on berthed engines. M2 blemishes fixed:
+brass chevron over the selected train (ring alone read as a
+junction), smaller steam so signs stay readable, signal box moved
+clear of the west roads. Feedback counts, dusk and music lift are
+exposed on the debug hook and asserted in the render check — no
+event is dead.
