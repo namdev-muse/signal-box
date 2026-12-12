@@ -1,4 +1,4 @@
-// The Signal Box v0.5.0 — shared headless-browser harness for
+// The Signal Box v1.0.0 — shared headless-browser harness for
 // render-check / tail-check / screenshots. Serves the game dir over
 // local HTTP. The headless browser cannot reach the CDN through this
 // VM's proxy, so the pinned Three.js module is fetched via curl
