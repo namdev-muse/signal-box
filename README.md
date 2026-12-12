@@ -36,7 +36,7 @@ are saved per yard.
 
 ![Working the evening timetable](docs/screenshots/gameplay-1280x720.png)
 
-## Yards (v0.4.0)
+## Yards (v0.5.0)
 
 Twelve hand-crafted yards. From yard 4 the register's depth pages
 open, one system at a time, then combined:
@@ -93,14 +93,19 @@ detour bot strands its engine out of coal.
 
 ![Shunting the fish van out of the quarry siding](docs/screenshots/yard4-coupling-1280x720.png)
 
-## Feel of the box (v0.3.0, systems v0.4.0)
+## Feel of the box (v0.5.0)
 
 Every piece of work answers within a breath: the ground lever swings
 and the points disc turns to the standing route, the semaphore arm
 rises with a green spectacle pulse, a departing train drops its
 signal back to danger behind it, and refused work flinches on the
 very control you touched while the register names the reason —
-buffer stops thud lower than a signal at danger. The timetable bar
+buffer stops thud lower than a signal at danger. The menu is two register
+sheets pinned over the live dusk yard — Millbrook station with its
+posters and luggage trolley, the signal box, water tower, telegraph
+poles and the village spire behind, lineside fence in front — and
+destination name boards stand behind their roads, so a berthed
+train is never hidden by its own sign. The timetable bar
 carries a par marker and berthed pips; the score counts up; the
 station band gains a layer (arpeggio, melody, platform bell) for
 each train berthed. And the timetable is the clock: as turns burn,

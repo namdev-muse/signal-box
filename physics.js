@@ -1,4 +1,4 @@
-// The Signal Box v0.4.0 — pure deterministic sim (no DOM, no Three.js,
+// The Signal Box v0.5.0 — pure deterministic sim (no DOM, no Three.js,
 // no Math.random). One readable verb: work the yard, one tap at a time.
 // A dusk country station: set the points with the lever frame, then
 // advance each train one block at a time to its own destination —
@@ -52,7 +52,7 @@
 //       Interacts with coal + express: the collection detour burns
 //       coal and turns against a deadline.
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 
 // Level shape:
 //   nodes: {id: {x, z, label?, kind?}}   kind: 'dest'|'buffer'|'junction'
@@ -85,9 +85,9 @@ function yard(spec) {
   return { ...rest, nodes, next };
 }
 const TRAIN_KINDS = {
-  mail: { name: 'Mail', icon: '✉', livery: 0x8e2f32 },
-  coal: { name: 'Coal', icon: '◆', livery: 0x2e2a26 },
-  pass: { name: 'Passengers', icon: '☺', livery: 0x1f5f5b },
+  mail: { name: 'Mail', icon: '✉', livery: 0xa83a3a },
+  coal: { name: 'Coal', icon: '◆', livery: 0x40382e },
+  pass: { name: 'Passengers', icon: '☺', livery: 0x257a72 },
 };
 function train(id, start, dest, destName) {
   return { id, ...TRAIN_KINDS[id], start, dest, destName };
@@ -119,7 +119,7 @@ export const LEVELS = [
     requireVisit: { trainId: 'mail', node: 'l3', reason: 'The Mail vans are facing the wrong way — run them round the goods loop first.' },
     levers: [{ node: 'j1', name: 'Lever 1 · West Junction', key: 'Q', initial: 0 }],
     trains: [
-      { id: 'mail', name: 'Mail', icon: '✉', livery: 0x8e2f32, start: 'wStart', dest: 'mailDest', destName: 'Mail Platform' },
+      { id: 'mail', name: 'Mail', icon: '✉', livery: 0xa83a3a, start: 'wStart', dest: 'mailDest', destName: 'Mail Platform' },
     ],
   },
   {
@@ -150,8 +150,8 @@ export const LEVELS = [
     routes: { j1: ['Platform 2', 'Coal Siding', 'East Main', 'Quarry Siding'] },
     levers: [{ node: 'j1', name: 'Lever 1 · Station Junction', key: 'Q', initial: 3 }],
     trains: [
-      { id: 'pass', name: 'Passengers', icon: '☺', livery: 0x1f5f5b, start: 'p0', dest: 'platDest', destName: 'Platform 2' },
-      { id: 'coal', name: 'Coal', icon: '◆', livery: 0x2e2a26, start: 'k0', dest: 'coalDest', destName: 'Coal Siding' },
+      { id: 'pass', name: 'Passengers', icon: '☺', livery: 0x257a72, start: 'p0', dest: 'platDest', destName: 'Platform 2' },
+      { id: 'coal', name: 'Coal', icon: '◆', livery: 0x40382e, start: 'k0', dest: 'coalDest', destName: 'Coal Siding' },
     ],
   },
   {
@@ -183,9 +183,9 @@ export const LEVELS = [
       { node: 'j2', name: 'Lever 2 · East Junction', key: 'W', initial: 1 },
     ],
     trains: [
-      { id: 'pass', name: 'Passengers', icon: '☺', livery: 0x1f5f5b, start: 'p0', dest: 'platDest', destName: 'Platform 1' },
-      { id: 'coal', name: 'Coal', icon: '◆', livery: 0x2e2a26, start: 'k0', dest: 'coalDest', destName: 'Coal Siding' },
-      { id: 'mail', name: 'Mail', icon: '✉', livery: 0x8e2f32, start: 'm0', dest: 'mailDest', destName: 'Mail Siding' },
+      { id: 'pass', name: 'Passengers', icon: '☺', livery: 0x257a72, start: 'p0', dest: 'platDest', destName: 'Platform 1' },
+      { id: 'coal', name: 'Coal', icon: '◆', livery: 0x40382e, start: 'k0', dest: 'coalDest', destName: 'Coal Siding' },
+      { id: 'mail', name: 'Mail', icon: '✉', livery: 0xa83a3a, start: 'm0', dest: 'mailDest', destName: 'Mail Siding' },
     ],
   },
   // ---- Yards 4–12 (M2 track plans, M4 depth systems live).

@@ -138,7 +138,7 @@ body.large-text { font-size: 118%; }
   padding: 8px 16px 12px; text-align: center;
   background: linear-gradient(180deg, #5d4230, var(--timber) 45%, var(--timber-dark));
   border: 2px solid #241811; border-radius: 8px;
-  box-shadow: 0 12px 30px rgba(10, 8, 16, 0.6), inset 0 1px 0 rgba(232, 188, 98, 0.4);
+  box-shadow: 0 12px 30px rgba(10, 8, 16, 0.6), inset 0 1px 0 rgba(232, 188, 98, 0.55), inset 0 -3px 0 rgba(232, 188, 98, 0.25);
 }
 .frame-title {
   font-variant: small-caps; letter-spacing: 0.22em; font-size: 11px;
@@ -226,10 +226,24 @@ body.large-text { font-size: 118%; }
   transition: transform 0.4s cubic-bezier(0.2, 1.4, 0.4, 1);
 }
 .overlay.open .panel { transform: translateY(0) scale(1); }
-.panel-menu { width: min(980px, 96vw); padding: 24px 34px 20px; }
-.menu-cols { display: flex; gap: 34px; text-align: left; }
-.menu-left { flex: 1.05; }
-.menu-right { flex: 1.25; }
+/* M5 showpiece menu: two register sheets pinned over the LIVE yard,
+   the dusk station breathing in the gap and around them — never a
+   flat panel over darkness. */
+.panel-menu {
+  width: min(1240px, 97vw); padding: 4px 0 10px; background: none; border: none;
+  box-shadow: none; overflow: visible;
+}
+.menu-cols { display: flex; gap: clamp(28px, 7vw, 96px); text-align: left; align-items: start; }
+.menu-left, .menu-right {
+  padding: 24px 28px 20px;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 27px, rgba(90, 70, 50, 0.1) 27px 28px),
+    linear-gradient(180deg, rgba(247, 239, 219, 0.97), rgba(243, 232, 207, 0.97) 55%, rgba(231, 215, 180, 0.97));
+  border: 1px solid #b39b6d; border-radius: 4px;
+  box-shadow: 0 24px 60px rgba(8, 6, 14, 0.6), inset 0 0 0 4px rgba(255,255,255,0.3);
+}
+.menu-left { flex: 0.92; transform: rotate(-0.7deg); margin-top: 26px; }
+.menu-right { flex: 1.3; transform: rotate(0.5deg); }
 .title-rule { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .title-rule span:first-child, .title-rule span:last-child {
   flex: 1; height: 2px; background: linear-gradient(90deg, transparent, var(--brick));
@@ -241,7 +255,7 @@ body.large-text { font-size: 118%; }
   box-shadow: 0 2px 6px rgba(0,0,0,0.35);
 }
 h1 {
-  font-size: clamp(38px, 5vw, 56px); line-height: 0.98; letter-spacing: 0.04em;
+  font-size: clamp(42px, 4.6vw, 62px); line-height: 0.98; letter-spacing: 0.04em;
   color: var(--ink); text-shadow: 0 2px 0 rgba(201, 151, 63, 0.55);
 }
 .title-sub { font-style: italic; color: var(--brick); margin: 8px 0 12px; font-size: 16px; }
@@ -309,13 +323,14 @@ body.contrast .menu-blurb, body.contrast .panel-blurb, body.contrast .hint { col
 
 /* ---------- Portrait / narrow: stack, never clip ---------- */
 @media (max-width: 760px), (orientation: portrait) {
-  .menu-cols { flex-direction: column; gap: 16px; }
-  .panel-menu { padding: 18px 20px 16px; }
+  .menu-cols { flex-direction: column; gap: 14px; }
+  .panel-menu { padding: 0; }
+  .menu-left, .menu-right { width: 100%; margin-top: 0; padding: 16px 18px 14px; }
   #register { top: auto; bottom: 216px; left: 8px; width: 210px; padding: 9px 11px 8px; }
   .hint { display: none; }
   #frame { bottom: 30px; width: calc(100vw - 16px); padding: 6px 8px 9px; }
-  .lever-btn { width: 92px; }
-  .lever-btn .lever-state { font-size: 12px; }
+  .lever-btn { width: min(116px, 42vw); }
+  .lever-btn .lever-state { font-size: 11.5px; }
   #frame-levers { gap: 10px; }
   #controls-line { display: none; }
   .hud-plank { gap: 8px; padding: 6px 10px; }
