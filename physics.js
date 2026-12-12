@@ -1,4 +1,4 @@
-// The Signal Box v0.1.0 — pure deterministic sim (no DOM, no Three.js,
+// The Signal Box v0.2.0 — pure deterministic sim (no DOM, no Three.js,
 // no Math.random). One readable verb: work the yard, one tap at a time.
 // A dusk country station: set the points with the lever frame, then
 // advance each train one block at a time to its own destination —
@@ -47,7 +47,7 @@
 //       every wagon delivered. Interacts with coal + express: the
 //       collection detour burns coal and turns against a deadline.
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 // Level shape:
 //   nodes: {id: {x, z, label?, kind?}}   kind: 'dest'|'buffer'|'junction'
@@ -57,6 +57,36 @@ export const VERSION = '0.1.0';
 //   trains:[{id, name, icon, livery, start, dest, destName}]
 //   budget, par (solver-certified), hint, blurb
 //   coal / express / wagons: M4 depth systems (absent in M1 yards)
+
+// Compact yard builder for the M2 yards: nodes as id -> [x, z, kind?,
+// label?], track as paths (arrays of node ids). A junction's outgoing
+// edges append in path order, which must match its routes order —
+// the lever cycles the routes in that order, one flip at a time.
+function yard(spec) {
+  const nodes = {};
+  for (const [id, v] of Object.entries(spec.nodes)) {
+    nodes[id] = { x: v[0], z: v[1] };
+    if (v[2]) nodes[id].kind = v[2];
+    if (v[3]) nodes[id].label = v[3];
+  }
+  const next = {};
+  for (const path of spec.paths) {
+    for (let i = 0; i + 1 < path.length; i++) {
+      if (!next[path[i]]) next[path[i]] = [];
+      if (!next[path[i]].includes(path[i + 1])) next[path[i]].push(path[i + 1]);
+    }
+  }
+  const { paths, ...rest } = spec;
+  return { ...rest, nodes, next };
+}
+const TRAIN_KINDS = {
+  mail: { name: 'Mail', icon: '✉', livery: 0x8e2f32 },
+  coal: { name: 'Coal', icon: '◆', livery: 0x2e2a26 },
+  pass: { name: 'Passengers', icon: '☺', livery: 0x1f5f5b },
+};
+function train(id, start, dest, destName) {
+  return { id, ...TRAIN_KINDS[id], start, dest, destName };
+}
 
 export const LEVELS = [
   {
@@ -153,6 +183,331 @@ export const LEVELS = [
       { id: 'mail', name: 'Mail', icon: '✉', livery: 0x8e2f32, start: 'm0', dest: 'mailDest', destName: 'Mail Siding' },
     ],
   },
+  // ---- M2 level craft: yards 4–12. Solver par strictly increasing
+  // from yard 3 (29 → 46). Seeds of the M4 depth systems are recorded
+  // per yard (seeds.coal / seeds.express / seeds.wagon): coal stages
+  // that will later run short, express timings that will later bind,
+  // wagons standing in sidings that will later need coupling. They
+  // are not enforced yet — the register pages stay sealed until M4.
+  yard({
+    id: 4, name: 'Four Roads at Dusk', creature: 'one frame, four roads',
+    blurb: 'One junction, four roads, and the points stand for the Quarry siding — where a fish van stands waiting for a later roster. The lever cycles one way only.',
+    hint: 'The lever cycles Platform → Quarry → Mail → Coal → Platform… Work the roads in the order the frame visits them, and the yard costs three flips. Against the cycle, it costs far more.',
+    budget: 32, par: 30,
+    seeds: { wagon: { name: 'fish van', at: 'quarryBuf', forTrain: 'mail', dropAt: 'mailDest' } },
+    nodes: {
+      p0: [-10, 3.6], p1: [-7.4, 2.2], k0: [-10, 0], k1: [-7.4, 0],
+      m0: [-10, -3.6], m1: [-7.4, -2.2], merge: [-4.9, 0], x1: [-2.5, 0],
+      j1: [0, 0, 'junction'],
+      a1: [2.4, 1.9], a2: [4.9, 3.3], a3: [7.4, 3.6], platDest: [9.9, 3.6, 'dest', 'Platform 2'],
+      q1: [2.3, 0.95], quarryBuf: [4.6, 1.5, 'buffer', 'Quarry Siding'],
+      s1: [2.4, -1.2], s2: [4.9, -1.5], s3: [7.4, -1.5], mailDest: [9.9, -1.5, 'dest', 'Mail Siding'],
+      c1: [2.4, -2.7], c2: [4.9, -3.7], c3: [7.4, -3.9], coalDest: [9.9, -3.9, 'dest', 'Coal Siding'],
+    },
+    paths: [
+      ['p0', 'p1', 'merge'], ['k0', 'k1', 'merge'], ['m0', 'm1', 'merge'],
+      ['merge', 'x1', 'j1'],
+      ['j1', 'a1', 'a2', 'a3', 'platDest'],
+      ['j1', 'q1', 'quarryBuf'],
+      ['j1', 's1', 's2', 's3', 'mailDest'],
+      ['j1', 'c1', 'c2', 'c3', 'coalDest'],
+    ],
+    routes: { j1: ['Platform 2', 'Quarry Siding', 'Mail Siding', 'Coal Siding'] },
+    levers: [{ node: 'j1', name: 'Lever 1 · Four Roads', key: 'Q', initial: 1 }],
+    trains: [train('pass', 'p0', 'platDest', 'Platform 2'), train('coal', 'k0', 'coalDest', 'Coal Siding'), train('mail', 'm0', 'mailDest', 'Mail Siding')],
+  }),
+  yard({
+    id: 5, name: 'The Run-Round', creature: 'the 6.40 must face the town',
+    blurb: 'The coaches are facing the wrong way and must run round the goods loop — while the Coal and the Mail want the same junction. The coal stage is full tonight; later rosters will not be so kind.',
+    hint: 'One frame, four roads, and the Passengers need it twice: loop first, platform second. The points stand for the Coal — let the cycle carry you round.',
+    budget: 34, par: 32,
+    seeds: { coal: { train: 'pass', blocks: 15 } },
+    nodes: {
+      p0: [-10.2, 3.2], p1: [-7.8, 1.6], m0: [-10.2, 0], m1: [-7.8, 0],
+      k0: [-10.2, -3.2], k1: [-7.8, -1.6], w0: [-5.5, 0], j1: [-3, 0, 'junction'],
+      l1: [-0.6, 2.4], l2: [1.2, 4.6], l3: [-1.2, 5.8], l4: [-4.2, 5.6], l5: [-6.8, 3.4],
+      a1: [-0.4, 1.1], a2: [2.1, 1.7], platDest: [4.7, 1.9, 'dest', 'Platform 1'],
+      s1: [-0.5, -1.3], s2: [2, -1.9], mailDest: [4.6, -2.1, 'dest', 'Mail Siding'],
+      c1: [-0.6, -3], c2: [1.9, -4.1], coalDest: [4.5, -4.4, 'dest', 'Coal Siding'],
+    },
+    paths: [
+      ['p0', 'p1', 'w0'], ['m0', 'm1', 'w0'], ['k0', 'k1', 'w0'], ['w0', 'j1'],
+      ['j1', 'l1', 'l2', 'l3', 'l4', 'l5', 'w0'],
+      ['j1', 'a1', 'a2', 'platDest'],
+      ['j1', 's1', 's2', 'mailDest'],
+      ['j1', 'c1', 'c2', 'coalDest'],
+    ],
+    routes: { j1: ['Goods Loop', 'Platform 1', 'Mail Siding', 'Coal Siding'] },
+    requireVisit: { trainId: 'pass', node: 'l3', reason: 'The coaches are facing the wrong way — run them round the goods loop first.' },
+    levers: [{ node: 'j1', name: 'Lever 1 · Station Junction', key: 'Q', initial: 3 }],
+    trains: [train('pass', 'p0', 'platDest', 'Platform 1'), train('coal', 'k0', 'coalDest', 'Coal Siding'), train('mail', 'm0', 'mailDest', 'Mail Siding')],
+  }),
+  yard({
+    id: 6, name: 'The Single Line', creature: 'three trains, one road east',
+    blurb: 'Every train must thread the single line east, then part at two junctions. The 6.40 is timed to the minute tonight — a later roster will hold you to it.',
+    hint: 'Two frames: the Mail parts at Lever 1, the rest at Lever 2, where the East Main is a trap between the two sidings. Queue the trains in the order the frames want them.',
+    budget: 35, par: 33,
+    seeds: { express: { train: 'pass', byTurn: 20 } },
+    nodes: {
+      p0: [-10.5, 3.5], p1: [-8, 2.2], k0: [-10.5, 0], k1: [-8, 0],
+      m0: [-10.5, -3.5], m1: [-8, -2.2], merge: [-5.6, 0], x1: [-3.2, 0],
+      j1: [-0.8, 0, 'junction'],
+      s1: [1.6, -2], s2: [4, -3], mailDest: [6.5, -3.3, 'dest', 'Mail Siding'],
+      y1: [1.7, 0], j2: [4.2, 0, 'junction'],
+      a1: [6.7, 1.9], a2: [9.1, 3], platDest: [11.6, 3.3, 'dest', 'Platform 1'],
+      e1: [6.7, 0], mainBuf: [9.2, 0, 'buffer', 'East Main'],
+      c1: [6.7, -1.9], c2: [9.1, -3], coalDest: [11.6, -3.3, 'dest', 'Coal Siding'],
+    },
+    paths: [
+      ['p0', 'p1', 'merge'], ['k0', 'k1', 'merge'], ['m0', 'm1', 'merge'],
+      ['merge', 'x1', 'j1'],
+      ['j1', 'y1', 'j2'],
+      ['j1', 's1', 's2', 'mailDest'],
+      ['j2', 'a1', 'a2', 'platDest'],
+      ['j2', 'e1', 'mainBuf'],
+      ['j2', 'c1', 'c2', 'coalDest'],
+    ],
+    routes: { j1: ['Main', 'Mail Siding'], j2: ['Platform 1', 'East Main', 'Coal Siding'] },
+    levers: [
+      { node: 'j1', name: 'Lever 1 · West Junction', key: 'Q', initial: 0 },
+      { node: 'j2', name: 'Lever 2 · East Junction', key: 'W', initial: 0 },
+    ],
+    trains: [train('pass', 'p0', 'platDest', 'Platform 1'), train('coal', 'k0', 'coalDest', 'Coal Siding'), train('mail', 'm0', 'mailDest', 'Mail Siding')],
+  }),
+  yard({
+    id: 7, name: 'Three Frames', creature: 'a lever for every road',
+    blurb: 'Three junctions in a row, and each train leaves the main at a different one. Milk churns stand at the cattle dock, waiting for a later roster.',
+    hint: 'Levers Q, W, E — signals A, S, D. The furthest train should thread the main while it stands open; every frame you flip early is a frame you may flip back.',
+    budget: 37, par: 35,
+    seeds: { wagon: { name: 'milk churns', at: 'cattleBuf', forTrain: 'coal', dropAt: 'coalDest' } },
+    nodes: {
+      p0: [-11, 3.5], p1: [-8.5, 2.2], k0: [-11, 0], k1: [-8.5, 0],
+      m0: [-11, -3.5], m1: [-8.5, -2.2], merge: [-6.2, 0], x1: [-4.8, 0],
+      j1: [-3.4, 0, 'junction'],
+      s1: [-1, -2.2], s2: [1.4, -3.2], mailDest: [3.8, -3.6, 'dest', 'Mail Siding'],
+      y1: [-1, 0], j2: [1.4, 0, 'junction'],
+      c1: [3.8, 2.2], c2: [6.2, 3.2], coalDest: [8.6, 3.6, 'dest', 'Coal Siding'],
+      y2: [3.8, 0], j3: [6.2, 0, 'junction'],
+      b1: [8.6, -1.7], cattleBuf: [11, -2.5, 'buffer', 'Cattle Dock'],
+      a1: [8.6, 1.7], platDest: [11, 2.5, 'dest', 'Platform 1'],
+    },
+    paths: [
+      ['p0', 'p1', 'merge'], ['k0', 'k1', 'merge'], ['m0', 'm1', 'merge'],
+      ['merge', 'x1', 'j1'],
+      ['j1', 's1', 's2', 'mailDest'],
+      ['j1', 'y1', 'j2'],
+      ['j2', 'y2', 'j3'],
+      ['j2', 'c1', 'c2', 'coalDest'],
+      ['j3', 'b1', 'cattleBuf'],
+      ['j3', 'a1', 'platDest'],
+    ],
+    routes: { j1: ['Mail Siding', 'Main'], j2: ['Main', 'Coal Siding'], j3: ['Cattle Dock', 'Platform 1'] },
+    levers: [
+      { node: 'j1', name: 'Lever 1 · West Junction', key: 'Q', initial: 1 },
+      { node: 'j2', name: 'Lever 2 · Middle Junction', key: 'W', initial: 0 },
+      { node: 'j3', name: 'Lever 3 · East Junction', key: 'E', initial: 0 },
+    ],
+    trains: [train('pass', 'p0', 'platDest', 'Platform 1'), train('coal', 'k0', 'coalDest', 'Coal Siding'), train('mail', 'm0', 'mailDest', 'Mail Siding')],
+  }),
+  yard({
+    id: 8, name: 'Turn the Coal Wagons', creature: 'empties facing the wrong way',
+    blurb: 'The coal empties must run round the goods loop before they can berth — and the loop shares a four-road frame with the main. The coal stage will not always be this full.',
+    hint: 'The points stand for the Main. The Coal needs the loop first and its siding last, with the other trains threaded between — count the cycle before you touch the lever.',
+    budget: 40, par: 37,
+    seeds: { coal: { train: 'coal', blocks: 14 } },
+    nodes: {
+      p0: [-10, 3.4], p1: [-7.6, 2], m0: [-10, 0], m1: [-7.6, 0],
+      k0: [-10, -3.4], k1: [-7.6, -2], merge: [-5.4, 0], j1: [-3, 0, 'junction'],
+      l1: [-0.6, 2.4], l2: [1.2, 4.6], l3: [-1.2, 5.8], l4: [-4.2, 5.6], l5: [-6.8, 3.2],
+      y1: [-0.6, 0], j2: [1.8, 0, 'junction'],
+      platDest: [4.3, 2, 'dest', 'Platform 1'],
+      mailDest: [4.3, -2, 'dest', 'Mail Siding'],
+      q1: [-0.7, -1.6], quarryBuf: [1.6, -2.6, 'buffer', 'Quarry Siding'],
+      c1: [-0.5, -3.2], coalDest: [2, -4.3, 'dest', 'Coal Siding'],
+    },
+    paths: [
+      ['p0', 'p1', 'merge'], ['m0', 'm1', 'merge'], ['k0', 'k1', 'merge'], ['merge', 'j1'],
+      ['j1', 'l1', 'l2', 'l3', 'l4', 'l5', 'merge'],
+      ['j1', 'y1', 'j2'],
+      ['j1', 'q1', 'quarryBuf'],
+      ['j1', 'c1', 'coalDest'],
+      ['j2', 'platDest'],
+      ['j2', 'mailDest'],
+    ],
+    routes: { j1: ['Goods Loop', 'Main', 'Quarry Siding', 'Coal Siding'], j2: ['Platform 1', 'Mail Siding'] },
+    requireVisit: { trainId: 'coal', node: 'l3', reason: 'The coal wagons are facing the wrong way — run them round the goods loop first.' },
+    levers: [
+      { node: 'j1', name: 'Lever 1 · West Junction', key: 'Q', initial: 1 },
+      { node: 'j2', name: 'Lever 2 · East Junction', key: 'W', initial: 0 },
+    ],
+    trains: [train('pass', 'p0', 'platDest', 'Platform 1'), train('coal', 'k0', 'coalDest', 'Coal Siding'), train('mail', 'm0', 'mailDest', 'Mail Siding')],
+  }),
+  yard({
+    id: 9, name: 'The Night Mail', creature: 'the mail must get through',
+    blurb: 'The Passengers and the Coal leave the main early; the Night Mail must thread all three frames to the far platform. Its timing will bind on a later roster.',
+    hint: 'Every frame stands against the Mail. Clear the early trains off the main first, then walk the Mail east frame by frame — points, signal, advance, three times over.',
+    budget: 41, par: 39,
+    seeds: { express: { train: 'mail', byTurn: 40 } },
+    nodes: {
+      p0: [-11.2, 3.6], p1: [-8.8, 2.2], k0: [-11.2, 0], k1: [-8.8, 0],
+      m0: [-11.2, -3.6], m1: [-8.8, -2.2], merge: [-6.5, 0], x1: [-4.3, 0],
+      j1: [-2.1, 0, 'junction'],
+      a1: [0.2, 2], a2: [2.4, 2.8], a3: [4.6, 3.2], platDest: [7, 3.4, 'dest', 'Platform 2'],
+      y1: [0.3, 0], j2: [2.7, 0, 'junction'],
+      q1: [0.2, -2], quarryBuf: [2.6, -3, 'buffer', 'Quarry Siding'],
+      c1: [5.1, 1.9], c2: [7.6, 2.4], coalDest: [9.8, 3.2, 'dest', 'Coal Siding'],
+      y2: [5.1, 0], j3: [7.5, 0, 'junction'],
+      s1: [9.8, 1.6], s2: [12, 2.1], mailDest: [14.2, 2.4, 'dest', 'Mail Platform'],
+      e1: [9.9, 0], mainBuf: [12.3, 0, 'buffer', 'East Main'],
+      g1: [9.8, -1.6], goodsBuf: [12.2, -2.4, 'buffer', 'Goods Siding'],
+    },
+    paths: [
+      ['p0', 'p1', 'merge'], ['k0', 'k1', 'merge'], ['m0', 'm1', 'merge'],
+      ['merge', 'x1', 'j1'],
+      ['j1', 'a1', 'a2', 'a3', 'platDest'],
+      ['j1', 'y1', 'j2'],
+      ['j1', 'q1', 'quarryBuf'],
+      ['j2', 'y2', 'j3'],
+      ['j2', 'c1', 'c2', 'coalDest'],
+      ['j3', 's1', 's2', 'mailDest'],
+      ['j3', 'e1', 'mainBuf'],
+      ['j3', 'g1', 'goodsBuf'],
+    ],
+    routes: { j1: ['Platform 2', 'Main', 'Quarry Siding'], j2: ['Main', 'Coal Siding'], j3: ['Mail Platform', 'East Main', 'Goods Siding'] },
+    levers: [
+      { node: 'j1', name: 'Lever 1 · West Junction', key: 'Q', initial: 2 },
+      { node: 'j2', name: 'Lever 2 · Middle Junction', key: 'W', initial: 1 },
+      { node: 'j3', name: 'Lever 3 · East Junction', key: 'E', initial: 1 },
+    ],
+    trains: [train('pass', 'p0', 'platDest', 'Platform 2'), train('coal', 'k0', 'coalDest', 'Coal Siding'), train('mail', 'm0', 'mailDest', 'Mail Platform')],
+  }),
+  yard({
+    id: 10, name: 'The Diamond Crossing', creature: 'north frame, south frame',
+    blurb: 'The yard splits at the diamond: Passengers and Mail to the north frame, Coal to the south — with the Quarry road standing open between them and a van in the goods siding.',
+    hint: 'Lever 1 chooses north or south, and the Quarry road sits between them in the cycle. Send one side first, then flip through — never park a train on the diamond.',
+    budget: 43, par: 41,
+    seeds: {
+      wagon: { name: 'parcels van', at: 'goodsBuf', forTrain: 'pass', dropAt: 'platDest' },
+      coal: { train: 'coal', blocks: 12 },
+    },
+    nodes: {
+      p0: [-11.4, 3.6], p1: [-9, 2.2], k0: [-11.4, 0], k1: [-9, 0],
+      m0: [-11.4, -3.6], m1: [-9, -2.2], merge: [-6.7, 0], x1: [-4.4, 0],
+      j1: [-2.1, 0, 'junction'],
+      n1: [0.2, -1.9], n2: [2.6, -2.8], j2: [5, -3.4, 'junction'],
+      a1: [7.4, -2], a2: [9.7, -1.6], platDest: [12, -1.4, 'dest', 'Platform 1'],
+      s1: [7.4, -3.7], s2: [9.8, -4], mailDest: [12.2, -4.2, 'dest', 'Mail Siding'],
+      g1: [7.4, -5], goodsBuf: [9.8, -5.6, 'buffer', 'Goods Siding'],
+      q1: [0.2, 0], quarryBuf: [2.6, 0, 'buffer', 'Quarry Siding'],
+      d1: [0.2, 1.9], d2: [2.6, 2.8], j3: [5, 3.4, 'junction'],
+      c1: [7.4, 2.5], c2: [9.8, 2.9], coalDest: [12.2, 3.2, 'dest', 'Coal Siding'],
+      b1: [7.4, 4.5], cattleBuf: [9.8, 5.2, 'buffer', 'Cattle Dock'],
+    },
+    paths: [
+      ['p0', 'p1', 'merge'], ['k0', 'k1', 'merge'], ['m0', 'm1', 'merge'],
+      ['merge', 'x1', 'j1'],
+      ['j1', 'n1', 'n2', 'j2'],
+      ['j1', 'q1', 'quarryBuf'],
+      ['j1', 'd1', 'd2', 'j3'],
+      ['j2', 'a1', 'a2', 'platDest'],
+      ['j2', 's1', 's2', 'mailDest'],
+      ['j2', 'g1', 'goodsBuf'],
+      ['j3', 'c1', 'c2', 'coalDest'],
+      ['j3', 'b1', 'cattleBuf'],
+    ],
+    routes: { j1: ['North Road', 'Quarry Siding', 'South Road'], j2: ['Platform 1', 'Mail Siding', 'Goods Siding'], j3: ['Coal Siding', 'Cattle Dock'] },
+    levers: [
+      { node: 'j1', name: 'Lever 1 · Diamond Junction', key: 'Q', initial: 1 },
+      { node: 'j2', name: 'Lever 2 · North Frame', key: 'W', initial: 2 },
+      { node: 'j3', name: 'Lever 3 · South Frame', key: 'E', initial: 1 },
+    ],
+    trains: [train('pass', 'p0', 'platDest', 'Platform 1'), train('coal', 'k0', 'coalDest', 'Coal Siding'), train('mail', 'm0', 'mailDest', 'Mail Siding')],
+  }),
+  yard({
+    id: 11, name: "The Inspector's Visit", creature: 'everything must be just so',
+    blurb: 'The inspector rides the 6.40 tonight. The Mail must run round the loop, then thread two more frames east — and a brake van stands in the quarry siding.',
+    hint: 'Loop the Mail first while the frames stand open, or thread the others east and bring the Mail round behind them. Either way, the inspector counts every flip.',
+    budget: 45, par: 43,
+    seeds: {
+      express: { train: 'pass', byTurn: 38 },
+      wagon: { name: 'brake van', at: 'quarryBuf', forTrain: 'mail', dropAt: 'mailDest' },
+    },
+    nodes: {
+      p0: [-11.2, 3.6], p1: [-8.8, 2.2], k0: [-11.2, 0], k1: [-8.8, 0],
+      m0: [-11.2, -3.6], m1: [-8.8, -2.2], merge: [-6.5, 0], j1: [-4.1, 0, 'junction'],
+      l1: [-1.7, 2.5], l3: [-2, 6], l4: [-5, 5.8], l5: [-7.6, 3.4],
+      y1: [-1.7, 0], j2: [0.7, 0, 'junction'],
+      platDest: [3.4, 2.2, 'dest', 'Platform 1'],
+      y2: [3.1, 0], j3: [5.5, 0, 'junction'],
+      coalDest: [8.2, 2, 'dest', 'Coal Siding'],
+      s1: [7.9, -1.6], s2: [10.3, -2.4], mailDest: [12.8, -2.8, 'dest', 'Mail Platform'],
+      q1: [-1.8, -2], quarryBuf: [0.5, -3.1, 'buffer', 'Quarry Siding'],
+    },
+    paths: [
+      ['p0', 'p1', 'merge'], ['k0', 'k1', 'merge'], ['m0', 'm1', 'merge'], ['merge', 'j1'],
+      ['j1', 'l1', 'l3', 'l4', 'l5', 'merge'],
+      ['j1', 'y1', 'j2'],
+      ['j1', 'q1', 'quarryBuf'],
+      ['j2', 'platDest'],
+      ['j2', 'y2', 'j3'],
+      ['j3', 'coalDest'],
+      ['j3', 's1', 's2', 'mailDest'],
+    ],
+    routes: { j1: ['Goods Loop', 'Main', 'Quarry Siding'], j2: ['Platform 1', 'Main'], j3: ['Coal Siding', 'Mail Platform'] },
+    requireVisit: { trainId: 'mail', node: 'l3', reason: 'The Mail vans are facing the wrong way — run them round the goods loop first.' },
+    levers: [
+      { node: 'j1', name: 'Lever 1 · West Junction', key: 'Q', initial: 2 },
+      { node: 'j2', name: 'Lever 2 · Middle Junction', key: 'W', initial: 1 },
+      { node: 'j3', name: 'Lever 3 · East Junction', key: 'E', initial: 0 },
+    ],
+    trains: [train('pass', 'p0', 'platDest', 'Platform 1'), train('coal', 'k0', 'coalDest', 'Coal Siding'), train('mail', 'm0', 'mailDest', 'Mail Platform')],
+  }),
+  yard({
+    id: 12, name: 'Last Train Home', creature: 'the whole roster, one last time',
+    blurb: 'The last roster of the night: coal wagons to turn, a four-road frame, three junctions, and every sealed page of the register waiting its turn. Work it clean.',
+    hint: 'Everything you know, in one yard: cycle order at Lever 1, the loop for the Coal, frames east for the rest. Set points before a train stands on a junction — they cannot move beneath it.',
+    budget: 48, par: 46,
+    seeds: {
+      coal: { train: 'coal', blocks: 14 },
+      express: { train: 'mail', byTurn: 47 },
+      wagon: { name: 'fish van', at: 'quarryBuf', forTrain: 'mail', dropAt: 'mailDest' },
+    },
+    nodes: {
+      p0: [-11.4, 3.6], p1: [-9, 2.2], k0: [-11.4, 0], k1: [-9, 0],
+      m0: [-11.4, -3.6], m1: [-9, -2.2], merge: [-6.7, 0], j1: [-4.3, 0, 'junction'],
+      l1: [-1.9, 2.6], l2: [0, 4.9], l3: [-2.2, 6.1], l4: [-5.2, 5.9], l5: [-7.8, 3.5],
+      y1: [-1.9, 0], j2: [0.5, 0, 'junction'],
+      a1: [2.9, 2], a2: [5.3, 3], platDest: [7.8, 3.4, 'dest', 'Platform 1'],
+      y2: [2.9, 0], j3: [5.3, 0, 'junction'],
+      s1: [7.7, -1.7], s2: [10.1, -2.5], mailDest: [12.6, -2.9, 'dest', 'Mail Platform'],
+      e1: [7.7, 1.2], mainBuf: [10.1, 1.9, 'buffer', 'East Main'],
+      q1: [-2, -2.1], quarryBuf: [0.3, -3.2, 'buffer', 'Quarry Siding'],
+      c1: [-1.9, -3.4], c2: [0.5, -4.4], coalDest: [3, -4.8, 'dest', 'Coal Siding'],
+    },
+    paths: [
+      ['p0', 'p1', 'merge'], ['k0', 'k1', 'merge'], ['m0', 'm1', 'merge'], ['merge', 'j1'],
+      ['j1', 'l1', 'l2', 'l3', 'l4', 'l5', 'merge'],
+      ['j1', 'y1', 'j2'],
+      ['j1', 'q1', 'quarryBuf'],
+      ['j1', 'c1', 'c2', 'coalDest'],
+      ['j2', 'a1', 'a2', 'platDest'],
+      ['j2', 'y2', 'j3'],
+      ['j3', 'e1', 'mainBuf'],
+      ['j3', 's1', 's2', 'mailDest'],
+    ],
+    routes: {
+      j1: ['Goods Loop', 'Main', 'Quarry Siding', 'Coal Siding'],
+      j2: ['Platform 1', 'Main'],
+      j3: ['East Main', 'Mail Platform'],
+    },
+    requireVisit: { trainId: 'coal', node: 'l3', reason: 'The coal wagons are facing the wrong way — run them round the goods loop first.' },
+    levers: [
+      { node: 'j1', name: 'Lever 1 · West Junction', key: 'Q', initial: 1 },
+      { node: 'j2', name: 'Lever 2 · Middle Junction', key: 'W', initial: 1 },
+      { node: 'j3', name: 'Lever 3 · East Junction', key: 'E', initial: 0 },
+    ],
+    trains: [train('pass', 'p0', 'platDest', 'Platform 1'), train('coal', 'k0', 'coalDest', 'Coal Siding'), train('mail', 'm0', 'mailDest', 'Mail Platform')],
+  }),
 ];
 
 export function createGame(level) {
@@ -375,38 +730,91 @@ export function allActions(level) {
   ];
 }
 
-function stateKey(state) {
-  return [
-    state.trains.map((t) => t.at).join(','),
-    state.points.join(','),
-    state.signals.map((x) => (x ? 1 : 0)).join(','),
-    state.coalLeft ? Object.values(state.coalLeft).join(',') : '',
-    state.wagons.map((w) => (w.delivered ? 'D' : w.attachedTo || w.at)).join(','),
-    Object.values(state.visited).join(','),
-  ].join('|');
-}
-
 // BFS over the public state: certifies par exactly and returns one
 // shortest action list. Depth is bounded by the timetable budget, so
-// a level whose budget is below par solves to null.
+// a level whose budget is below par solves to null. Two dominated
+// branches are pruned without changing par (verified against the
+// unpruned search on every yard):
+//   - clearing a signal before a train stands on that junction is
+//     dominated by clearing it on arrival — a flip in between would
+//     drop it to danger anyway, and spending the turn early can only
+//     bring the timetable/express deadline closer;
+//   - advancing a train somewhere it can never berth from (a
+//     dead-end siding, another train's destination, or cut off from
+//     its run-round loop) can never lead to a win.
 export function solveLevel(level, maxDepth = level.budget) {
+  const nodeIds = Object.keys(level.nodes);
+  const nodeIdx = new Map(nodeIds.map((id, i) => [id, i]));
+  const rev = new Map(nodeIds.map((id) => [id, []]));
+  for (const [from, outs] of Object.entries(level.next)) {
+    for (const to of outs) rev.get(to).push(from);
+  }
+  const canReach = (target) => {
+    const seen = new Set([target]);
+    const stack = [target];
+    while (stack.length) {
+      const n = stack.pop();
+      for (const p of rev.get(n)) {
+        if (!seen.has(p)) { seen.add(p); stack.push(p); }
+      }
+    }
+    return seen;
+  };
+  const destReach = level.trains.map((t) => canReach(t.dest));
+  const visitReach = level.requireVisit ? canReach(level.requireVisit.node) : null;
+  // Fixed-width positional key: train blocks, points, signals, then
+  // the depth-system state when a yard carries it.
+  const keyOf = (s) => {
+    let k = '';
+    for (const t of s.trains) k += String.fromCharCode(nodeIdx.get(t.at) + 1);
+    k += String.fromCharCode(...s.points.map((p) => p + 1));
+    k += String.fromCharCode(...s.signals.map((x) => (x ? 2 : 1)));
+    if (s.coalLeft) k += '|' + Object.values(s.coalLeft).join(',');
+    if (s.wagons.length) {
+      k += '|' + s.wagons.map((w) => (w.delivered ? 'D' : w.attachedTo || w.at)).join(',');
+    }
+    const vis = Object.values(s.visited);
+    if (vis.length) k += '|' + vis.map((v) => (v ? 1 : 0)).join('');
+    return k;
+  };
+
   const start = createGame(level);
   if (start.status === 'won') return { par: 0, actions: [] };
-  const seen = new Set([stateKey(start)]);
-  let frontier = [{ state: start, actions: [] }];
+  const startKey = keyOf(start);
+  const parent = new Map([[startKey, null]]);
+  let frontier = [{ state: start, key: startKey }];
+  const actions = allActions(level);
   for (let depth = 1; depth <= maxDepth; depth++) {
     const nextFrontier = [];
-    for (const { state, actions } of frontier) {
-      for (const action of allActions(level)) {
+    for (const { state, key } of frontier) {
+      for (const action of actions) {
+        if (action.type === 'signal') {
+          const node = level.levers[action.lever].node;
+          if (!state.trains.some((t) => t.at === node && !t.berthed)) continue;
+        }
         const r = applyAction(level, state, action);
         if (!r.ok) continue;
-        const acts = [...actions, action];
-        if (r.state.status === 'won') return { par: depth, actions: acts };
+        if (action.type === 'advance') {
+          const ti = level.trains.findIndex((t) => t.id === action.train);
+          const at = r.state.trains[ti].at;
+          if (!destReach[ti].has(at)) continue;
+          if (visitReach && level.requireVisit.trainId === action.train &&
+              !r.state.visited[action.train] && !visitReach.has(at)) continue;
+        }
+        const k = keyOf(r.state);
+        if (parent.has(k)) continue;
+        parent.set(k, { prev: key, action });
+        if (r.state.status === 'won') {
+          const acts = [];
+          let cur = k;
+          while (parent.get(cur)) {
+            acts.push(parent.get(cur).action);
+            cur = parent.get(cur).prev;
+          }
+          return { par: depth, actions: acts.reverse() };
+        }
         if (r.state.status !== 'playing') continue;
-        const key = stateKey(r.state);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        nextFrontier.push({ state: r.state, actions: acts });
+        nextFrontier.push({ state: r.state, key: k });
       }
     }
     frontier = nextFrontier;

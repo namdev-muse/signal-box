@@ -6,7 +6,7 @@
 <title>The Signal Box — a railway signalling puzzle</title>
 <meta name="description" content="The Signal Box: a 3D turn-based railway signalling puzzle. Work the lever frame at dusk — set the points, clear the signals, and berth the Mail, the Coal and the Passengers before the timetable runs out.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<link rel="stylesheet" href="style.css?v=0.1.0">
+<link rel="stylesheet" href="style.css?v=0.2.0">
 <script type="importmap">
 {
   "imports": {
@@ -52,7 +52,7 @@
   <p class="frame-title">Lever frame</p>
   <div id="frame-levers"></div>
 </div>
-<p id="controls-line" class="hidden">Click a train to advance it · Q/W points · A/S signals · 1/2/3 advance train · arrows select · Enter advances · R restarts · Esc pauses</p>
+<p id="controls-line" class="hidden">Click a train to advance it · Q/W/E points · A/S/D signals · 1/2/3 advance train · arrows select · Enter advances · R restarts · Esc pauses</p>
 
 <div id="toast" class="toast" aria-hidden="true"><span id="toast-text"></span></div>
 <div id="intro" class="intro" aria-hidden="true"><span id="intro-text"></span></div>
@@ -89,8 +89,8 @@
     <h2>How to signal</h2>
     <ul class="how-list">
       <li><strong>Advance</strong> a train one block (1 turn) by tapping it, its register button, or its number key. It follows the points as they stand.</li>
-      <li><strong>Points lever</strong> (Q / W, 1 turn) cycles a junction's points to the next route. The frame shows where the points stand — never where they should.</li>
-      <li><strong>Signal lever</strong> (A / S, 1 turn) clears the semaphore. A train may only leave a junction past a cleared signal — and moving the points drops the signal back to danger. Points first, then signal, then advance.</li>
+      <li><strong>Points lever</strong> (Q / W / E, 1 turn) cycles a junction's points to the next route. The frame shows where the points stand — never where they should.</li>
+      <li><strong>Signal lever</strong> (A / S / D, 1 turn) clears the semaphore. A train may only leave a junction past a cleared signal — and moving the points drops the signal back to danger. Points first, then signal, then advance.</li>
       <li>Points cannot move under a train standing on the junction, and no train may enter an occupied block. Work that cannot be done is refused by name and costs nothing.</li>
       <li>Win by <strong>berthing every train at its own destination</strong> within the timetable. Wrong sidings end at the buffer stops — restart is instant, failure is cheap.</li>
       <li>Route-setting competes with movement: every flip and signal-clear is a turn no train moves. The order you dispatch trains in is the puzzle. Match par for rank S.</li>
@@ -144,6 +144,6 @@
   </div>
 </div>
 
-<script type="module" src="game.js?v=0.1.0"></script>
+<script type="module" src="game.js?v=0.2.0"></script>
 </body>
 </html>

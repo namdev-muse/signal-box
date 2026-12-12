@@ -1,4 +1,4 @@
-// The Signal Box v0.1.0 — 3D railway signalling puzzle (Three.js
+// The Signal Box v0.2.0 — 3D railway signalling puzzle (Three.js
 // 0.160.0, pinned CDN import map, no build step). Dusk country
 // station: set the points, clear the semaphore, advance each train
 // one block at a time to its own destination before the timetable
@@ -466,6 +466,26 @@ function buildTrain(def) {
   return g;
 }
 
+// A wagon standing in a siding (M2 seed of the coupling system):
+// dressed and labelled, waiting for a later roster to collect it.
+function buildStandingWagon(name) {
+  const g = new THREE.Group();
+  const timberSide = new THREE.MeshStandardMaterial({ color: 0x6b4d33, roughness: 0.8 });
+  const sideMat = new THREE.MeshStandardMaterial({
+    map: trainSideTexture({ livery: 0x6b4d33, icon: '✦', name }), roughness: 0.75,
+  });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.0, 1.08),
+    [timberSide, timberSide, MAT.slate, timberSide, sideMat, sideMat]);
+  body.position.y = 1.0; body.castShadow = true; g.add(body);
+  g.add(box(2.3, 0.14, 1.26, MAT.slate, 0, 1.58, 0));
+  g.add(box(2.1, 0.2, 1.05, MAT.ironDark, 0, 0.42, 0));
+  [-0.7, 0.7].forEach((x) => [-0.52, 0.52].forEach((z) => {
+    const wheel = cyl(0.3, 0.3, 0.1, MAT.ironDark, x, 0.3, z, 16);
+    wheel.rotation.x = Math.PI / 2; g.add(wheel);
+  }));
+  return g;
+}
+
 // ---------------- steam particles (pooled) ----------------
 const steamPool = [];
 {
@@ -656,6 +676,18 @@ function buildYard(level) {
       toPos: group.position.clone(), fromHeading: heading, toHeading: heading, t: 1,
     });
   }
+  // Seed wagon standing in its siding, facing the way it arrived.
+  if (level.seeds && level.seeds.wagon) {
+    const seed = level.seeds.wagon;
+    const at = nodes[seed.at];
+    const fromId = Object.keys(level.next).find((id) => level.next[id].includes(seed.at));
+    const wagon = buildStandingWagon(seed.name);
+    let heading = 0;
+    if (fromId) heading = Math.atan2(at.z - nodes[fromId].z, at.x - nodes[fromId].x);
+    wagon.position.set(at.x, 0.28, at.z);
+    wagon.rotation.y = -heading;
+    yardGroup.add(wagon);
+  }
   scene.add(yardGroup);
   camTarget.set(cx - 1.0, 0, cz - 0.4);
   const span = Math.max(maxX - minX, (maxZ - minZ) * 1.9);
@@ -784,7 +816,7 @@ function buildFrame() {
         </button>
         <button class="lever-btn signal-btn" type="button" aria-label="Clear signal lever ${i + 1}">
           <span class="lever-kind">Signal</span>
-          <span class="lever-state"></span><kbd>${'AS'[i] || ''}</kbd>
+          <span class="lever-state"></span><kbd>${'ASD'[i] || ''}</kbd>
         </button>
       </span>`;
     group.querySelector('.points-btn').addEventListener('click', () => doAction({ type: 'flip', lever: i }));
@@ -871,7 +903,8 @@ function doAction(action) {
       puff(chimneyWorld(tm), 14, 0.6);
     } else if (ev.type === 'turned') {
       sfx.turned();
-      toast('The Mail vans are turned — now draw them into the platform.', 2400);
+      const def = level.trains.find((t) => t.id === ev.train);
+      toast(`The ${def.name} is turned — now draw it into its berth.`, 2400);
     } else if (ev.type === 'couple' || ev.type === 'deliver') {
       sfx.berth();
     }
@@ -942,7 +975,9 @@ window.addEventListener('keydown', (ev) => {
   if (key === 'q') doAction({ type: 'flip', lever: 0 });
   else if (key === 'w' && level.levers[1]) doAction({ type: 'flip', lever: 1 });
   else if (key === 'a') doAction({ type: 'signal', lever: 0 });
+  else if (key === 'e' && level.levers[2]) doAction({ type: 'flip', lever: 2 });
   else if (key === 's' && level.levers[1]) doAction({ type: 'signal', lever: 1 });
+  else if (key === 'd' && level.levers[2]) doAction({ type: 'signal', lever: 2 });
   else if (key === 'r') startLevel(level.id);
   else if (key >= '1' && key <= '3') {
     const def = level.trains[Number(key) - 1];

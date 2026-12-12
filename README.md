@@ -15,10 +15,10 @@ One tap, one turn. There are exactly three kinds of work:
 - **Advance** a train one block (1 turn) — tap the train, its register
   button, or its number key (`1`/`2`/`3`). It follows the points as
   they stand.
-- **Points lever** (`Q` / `W`, 1 turn) cycles a junction's points to
+- **Points lever** (`Q` / `W` / `E`, 1 turn) cycles a junction's points to
   the next route. The frame shows where the points stand — never
   where they should. No oracle, ever.
-- **Signal lever** (`A` / `S`, 1 turn) clears the semaphore. A train
+- **Signal lever** (`A` / `S` / `D`, 1 turn) clears the semaphore. A train
   may only leave a junction past a cleared signal, and moving the
   points drops the signal back to danger — real interlocking. Points
   first, then signal, then advance.
@@ -36,7 +36,10 @@ are saved per yard.
 
 ![Working the evening timetable](docs/screenshots/gameplay-1280x720.png)
 
-## Yards (v0.1.0)
+## Yards (v0.2.0)
+
+Twelve hand-crafted yards, solver par strictly increasing from
+yard 3 (29 → 46):
 
 1. **First Lever** — one train, one junction, worked twice two
    different ways: the Mail vans must run round the goods loop before
@@ -46,6 +49,24 @@ are saved per yard.
    costs. Par 20, timetable 22.
 3. **The Evening Timetable** — three trains, two junctions, dispatch
    order is everything. Par 29, timetable 31.
+4. **Four Roads at Dusk** — one four-road frame; work the roads in
+   the order the lever cycles them. Par 30, timetable 32.
+5. **The Run-Round** — the coaches must loop before they can berth,
+   sharing the frame with Coal and Mail. Par 32, timetable 34.
+6. **The Single Line** — every train threads one road east, then
+   parts at two junctions. Par 33, timetable 35.
+7. **Three Frames** — three junctions in a row; each train leaves
+   the main at a different one. Par 35, timetable 37.
+8. **Turn the Coal Wagons** — the empties loop first and berth last,
+   with the other trains threaded between. Par 37, timetable 40.
+9. **The Night Mail** — the Mail threads all three frames to the
+   far platform. Par 39, timetable 41.
+10. **The Diamond Crossing** — north frame, south frame, and the
+    Quarry road standing open between them. Par 41, timetable 43.
+11. **The Inspector's Visit** — the Mail loops, then threads two
+    more frames east under the inspector's eye. Par 43, timetable 45.
+12. **Last Train Home** — the whole roster in one yard: loop,
+    four-road frame, three junctions. Par 46, timetable 48.
 
 Pars are certified exactly by a BFS solver over the public state
 (train positions + points + signals) — see `tests/bot.js`. A
@@ -55,12 +76,15 @@ always-advance / always-flip / always-signal bots all fail.
 The train register shows three sealed pages — **? Coal**,
 **? Express**, **? Coupling** — depth systems already defined and
 unit-tested in the sim (coal caps, an express deadline, wagon
-coupling in order) that later yards will open, one at a time.
+coupling in order) that later yards will open, one at a time. Their
+seeds are already planted: coal stages that will run short, express
+timings that will bind, and wagons standing in the sidings of yards
+4, 7, 10, 11 and 12, waiting to be collected.
 
 ## Controls
 
 Click a train to advance it · click a ground lever / semaphore in the
-yard, or use the lever frame · `Q`/`W` points · `A`/`S` signals ·
+yard, or use the lever frame · `Q`/`W`/`E` points · `A`/`S`/`D` signals ·
 `1`/`2`/`3` advance train · arrows select · `Enter` advances selected ·
 `R` restarts · `Esc` pauses. Every input is a discrete tap — no holds.
 
