@@ -1,0 +1,171 @@
+// The Signal Box v0.1.0 — headless render check: menu over the live
+// dusk yard, screens, settings toggles, a full solver playthrough of
+// yard 1 through the public hooks at par, named denials, keyboard
+// play, pause/restart, timetable fail + retry, deep links,
+// accessibility toggles, zero console errors.
+// Run: node tests/render-check.js
+import { launchGame, makeChecker } from './browser-harness.js';
+import { LEVELS, solveLevel } from '../physics.js';
+
+const { check, summary } = makeChecker('render-check');
+const game = await launchGame({ width: 1280, height: 720 });
+const { page } = game;
+const info = () => page.evaluate(() => window.__signalbox.info());
+
+try {
+  await game.goto();
+  let inf = await info();
+  check('menu screen over live yard', inf.screen === 'menu', JSON.stringify(inf));
+  check('version is 0.1.0', inf.version === '0.1.0');
+  const menuText = await page.locator('#screen-menu').innerText();
+  check('menu title is THE SIGNAL BOX', /SIGNAL/.test(menuText) && /BOX/.test(menuText));
+  check('no engine or version text on the menu', !/three\.js|0\.1\.0/i.test(menuText));
+  check('3 yard cards', await page.locator('.yard-card').count() === 3);
+  check('primary action is Take the lever frame',
+    /Take the lever frame/.test(await page.locator('#btn-play').innerText()));
+  check('menu fits 720p without scrolling',
+    await page.evaluate(() => {
+      const el = document.querySelector('.panel-menu');
+      return el.scrollHeight <= el.clientHeight + 2 &&
+        el.getBoundingClientRect().bottom <= window.innerHeight;
+    }));
+  check('later yards sealed before unlock',
+    await page.locator('.yard-card:disabled').count() === 2);
+
+  // How / settings screens + toggles.
+  await page.click('#btn-how');
+  await page.waitForTimeout(350);
+  check('how-to overlay opens', await page.locator('#screen-how.open').count() === 1);
+  const howText = await page.locator('#screen-how').innerText();
+  check('how-to teaches advance/points/signal + interlocking + win condition',
+    /Advance/.test(howText) && /Points lever/.test(howText) &&
+    /Signal lever/.test(howText) && /danger/.test(howText) &&
+    /berthing every train/.test(howText));
+  await page.click('#btn-how-back');
+  await page.waitForTimeout(300);
+  await page.click('#btn-settings');
+  await page.waitForTimeout(350);
+  check('settings overlay opens', await page.locator('#screen-settings.open').count() === 1);
+  await page.check('#set-text');
+  await page.check('#set-contrast');
+  check('large-text + contrast toggles apply',
+    await page.evaluate(() =>
+      document.body.classList.contains('large-text') &&
+      document.body.classList.contains('contrast')));
+  await page.uncheck('#set-text');
+  await page.uncheck('#set-contrast');
+  check('shake/flash/music toggles present and on',
+    await page.evaluate(() =>
+      ['set-shake', 'set-flash', 'set-music'].every((id) => document.getElementById(id).checked)));
+  await page.click('#btn-settings-back');
+  await page.waitForTimeout(300);
+
+  // Start yard 1.
+  await page.click('#btn-play');
+  await page.waitForTimeout(700);
+  inf = await info();
+  check('play starts yard 1', inf.screen === 'playing' && inf.levelId === 1 && inf.turn === 0,
+    JSON.stringify(inf));
+  check('HUD + register + lever frame visible',
+    await page.evaluate(() =>
+      !document.getElementById('hud').classList.contains('hidden') &&
+      !document.getElementById('register').classList.contains('hidden') &&
+      !document.getElementById('frame').classList.contains('hidden')));
+  const registerText = await page.locator('#register').innerText();
+  check('register names the Mail and its platform',
+    /Mail/.test(registerText) && /Mail Platform/.test(registerText));
+  check('sealed depth chips shown as ? slots',
+    /\? Coal/.test(registerText) && /\? Express/.test(registerText) && /\? Coupling/.test(registerText));
+  await page.click('#chip-coal');
+  await page.waitForTimeout(250);
+  check('sealed chip names itself (no dead button)',
+    /sealed/.test(await page.locator('#toast-text').innerText()));
+  const frameText = await page.locator('#frame').innerText();
+  check('lever frame shows points route + signal danger',
+    /Coal Siding/.test(frameText) && /Danger/.test(frameText), frameText);
+
+  // Denial: advance to the junction, try to leave at danger.
+  await page.evaluate(() => { window.__signalbox.advance('mail'); window.__signalbox.advance('mail'); });
+  await page.waitForTimeout(600);
+  inf = await info();
+  check('two advances put the Mail on the junction', inf.turn === 2 && inf.trains[0].at === 'j1',
+    JSON.stringify(inf.trains));
+  await page.evaluate(() => window.__signalbox.advance('mail'));
+  await page.waitForTimeout(300);
+  inf = await info();
+  check('leaving at danger denied, free, named in toast',
+    inf.turn === 2 && /Signal at danger/.test(await page.locator('#toast-text').innerText()));
+
+  // Restart, then solver playthrough at par through public hooks.
+  await page.keyboard.press('r');
+  await page.waitForTimeout(500);
+  inf = await info();
+  check('R restarts the yard clean', inf.turn === 0 && inf.screen === 'playing');
+  const { actions } = solveLevel(LEVELS[0]);
+  await page.evaluate((acts) => {
+    for (const a of acts) window.__signalbox.act(a);
+  }, actions);
+  await page.waitForTimeout(1600);
+  inf = await info();
+  check('solver playthrough wins yard 1 at par',
+    inf.status === 'won' && inf.turn === LEVELS[0].par, JSON.stringify(inf));
+  check('complete screen shows rank S',
+    await page.locator('#screen-complete.open').count() === 1 &&
+    (await page.locator('#complete-rank').innerText()) === 'S');
+  check('yard 2 unlocked by the win', inf.unlocked >= 2);
+
+  // Next yard + keyboard play (Q flip, A signal, 1 advance).
+  await page.click('#btn-next');
+  await page.waitForTimeout(700);
+  inf = await info();
+  check('next yard is yard 2', inf.levelId === 2 && inf.screen === 'playing');
+  await page.keyboard.press('q');
+  await page.waitForTimeout(250);
+  await page.keyboard.press('a');
+  await page.waitForTimeout(250);
+  await page.keyboard.press('1');
+  await page.waitForTimeout(600);
+  inf = await info();
+  check('keyboard Q/A/1 flips, clears, advances (3 turns)',
+    inf.turn === 3 && inf.signals[0] === true && inf.trains[0].at === 'j1',
+    JSON.stringify(inf));
+
+  // Pause / resume.
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(350);
+  check('Esc pauses', (await info()).screen === 'paused');
+  await page.click('#btn-resume');
+  await page.waitForTimeout(350);
+  check('resume returns to play', (await info()).screen === 'playing');
+
+  // Timetable fail: restart (train clear of the junction), then flip
+  // the lever until the budget runs out.
+  await page.keyboard.press('r');
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    for (let i = 0; i < 40; i++) window.__signalbox.flip(0);
+  });
+  await page.waitForTimeout(1600);
+  inf = await info();
+  check('timetable out loses the yard', inf.status === 'lost', JSON.stringify(inf));
+  check('game-over screen opens', await page.locator('#screen-gameover.open').count() === 1);
+  await page.click('#btn-retry');
+  await page.waitForTimeout(600);
+  inf = await info();
+  check('retry restarts yard 2 clean', inf.screen === 'playing' && inf.turn === 0 && inf.levelId === 2);
+
+  // Deep links.
+  await game.goto('?level=3&unlock=1');
+  inf = await info();
+  check('deep link ?level=3 starts yard 3 with 3 trains, 2 levers',
+    inf.levelId === 3 && inf.trains.length === 3 && inf.points.length === 2);
+  check('?unlock=1 unlocks all yards', inf.unlocked === 3);
+  const frame3 = await page.locator('#frame').innerText();
+  check('yard 3 frame shows both levers standing for the Main',
+    (frame3.match(/Main/g) || []).length >= 2, frame3);
+
+  check('zero console/page errors', game.errors.length === 0, game.errors.join(' | '));
+} finally {
+  await game.close();
+}
+process.exit(summary() > 0 ? 1 : 0);
